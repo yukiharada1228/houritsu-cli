@@ -22,6 +22,7 @@ description: 日本の法令（法律・政令・府省令・規則）の条文�
 
 ## 3. 時点・改正履歴・差分
 
+- **先に `houritsu doctor` で `shallow` を確認する。** `shallow: yes` なら履歴は境界コミット（`[cutoff]`）以降しかなく、`history`・`diff`・`amendment`・`--at` はほぼ使えない。`[cutoff]` の項目は実際の改正ではないので「最後の改正」として引用しない。ユーザーに確認して `houritsu sync` するか、「履歴は確認できなかった」と伝える（最新の改正法令だけなら `info` の施行版を使う）。
 - 既定は `main`（施行済みの最新）。引用ブロックの `施行版:` がその版の施行日と改正法令。
 - 過去のある日の条文: `houritsu article <LAW> 16 --at 2020-04-01`（`toc` も `--at` 可）。引用ブロックに `時点: at:2020-04-01` が付く。
 - 公布済み・未施行の改正を含む版: `--upcoming`。まず `info` の「未施行の改正」で有無を確認する。`不明`／`origin/upcoming is not available` は upcoming ブランチがないため。ユーザーに確認してから `houritsu sync` するか、「未施行改正は確認できなかった」と伝える。
@@ -63,7 +64,7 @@ description: 日本の法令（法律・政令・府省令・規則）の条文�
 | 定義規定を読む | `houritsu search 個人情報保護法` → `houritsu toc 415AC0000000057 --depth 4`（第十六条は第四章第一節の中） → `houritsu article 415AC0000000057 2 16` |
 | 条の特定の項・号だけ | `houritsu article 刑法 199` / `houritsu article 個人情報保護法 16:2:3` |
 | 現行版の施行日と改正法令 | `houritsu info <LAW>`（`施行版:` と `改正法令:`） |
-| ある条が最後にいつ改正されたか | `houritsu history <LAW> --article 16 --limit 1` |
+| ある条が最後にいつ改正されたか | `houritsu history <LAW> --article 16 --limit 1`（`[cutoff]` なら不明。§3） |
 | その改正で条文がどう変わったか | `houritsu diff <LAW> --article 16 --from <改正法令番号>` |
 | ある日時点の条文 | `houritsu article <LAW> 16 --at 2020-04-01` |
 | 未施行の改正の内容 | `houritsu info <LAW>` → `houritsu diff <LAW> --article 16 --from main --to upcoming` |

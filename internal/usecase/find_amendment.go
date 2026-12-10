@@ -114,5 +114,5 @@ func (f *FindAmendment) notFound(ctx context.Context, in AmendmentInput, id doma
 			}
 		}
 	}
-	return &domain.LawNotFoundError{Query: in.Query}
+	return &domain.LawNotFoundError{Query: in.Query + "（この改正法令による改正コミットが履歴にない。浅いクローンなら houritsu sync で完全な履歴を取得する）"}
 }

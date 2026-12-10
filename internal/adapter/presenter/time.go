@@ -111,7 +111,11 @@ func (p Presenter) History(w io.Writer, r usecase.HistoryResult) error {
 	for _, e := range r.Entries {
 		line := amendLine(e.Amendment) + fmt.Sprintf("  変更 %d 行", e.LinesChanged)
 		if e.Change != "" {
-			line += "  [" + r.Article + ": " + changeLabel[e.Change] + "]"
+			label := changeLabel[e.Change]
+			if e.Cutoff && e.Change == usecase.ArticleFirst {
+				label = "境界時点で存在（初出日は不明）"
+			}
+			line += "  [" + r.Article + ": " + label + "]"
 		}
 		b.WriteString(line + "\n")
 		billLines(&b, e.Amendment, "    ")

@@ -134,6 +134,17 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 	if at.Kind == domain.PointAt && len(l.shallowCommits(ctx)) > 0 {
 		notIn.Note += "。データリポジトリが浅いクローン（shallow）のため古い版を取得していない可能性がある（houritsu sync で完全な履歴を取得できる）"
 	}
+	// On a shallow clone, a date before the boundary commit can still be
+	// answered by the boundary version when that version's own enforcement
+	// date is on or before it (the file was in force from then until the
+	// boundary).
+	fromBoundary := false
+	if rev == "" && at.Kind == domain.PointAt && len(l.shallowCommits(ctx)) > 0 {
+		if out, err := l.Store.git(ctx, "rev-list", "--max-parents=0", BranchMain); err == nil && out != "" {
+			lines := strings.Split(out, "\n")
+			rev, fromBoundary = lines[len(lines)-1], true
+		}
+	}
 	if rev == "" {
 		return domain.LawDocument{}, domain.Version{}, notIn
 	}
@@ -172,6 +183,9 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 			a := parseBody(out)
 			v.Enforced, v.Amendment = a.Enforced, a.Law
 		}
+	}
+	if fromBoundary && (v.Enforced.Status != domain.EnforcedDate || v.Enforced.Date > at.Date.Format("2006-01-02")) {
+		return domain.LawDocument{}, domain.Version{}, notIn
 	}
 	return doc, v, nil
 }
