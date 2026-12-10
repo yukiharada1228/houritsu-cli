@@ -109,6 +109,31 @@ func TestLive(t *testing.T) {
 			if !regexp.MustCompile(`\[-.+?-\]|\{\+.+?\+\}`).MatchString(out) {
 				t.Errorf("no character-level diff:\n%s", out)
 			}
+			// 令和3年改正で第十六条（利用目的による制限）は第十八条へ繰り下がった (#32).
+			if !strings.Contains(out, "条番号の移動の可能性") || !strings.Contains(out, "新しい版では第十八条") {
+				t.Errorf("no renumbering note:\n%s", out)
+			}
+		}},
+		{"history --article 16 --since 2020-01-01", []string{"history", "個人情報保護法", "--article", "16", "--since", "2020-01-01"}, true, func(t *testing.T, out string) {
+			if !strings.Contains(out, "令和三年法律第三十七号") || !strings.Contains(out, "新しい版では第十八条") {
+				t.Errorf("no renumbering note on the 令和3年 entry:\n%s", out)
+			}
+		}},
+		{"search 令和6年法律第46号", []string{"search", "令和6年法律第46号"}, false, func(t *testing.T, out string) {
+			if !strings.Contains(out, "houritsu amendment 令和六年法律第四十六号") {
+				t.Errorf("no amending-law note:\n%s", out)
+			}
+		}},
+		{"search 平成15年法律第57号", []string{"search", "平成15年法律第57号"}, false, func(t *testing.T, out string) {
+			if !strings.HasPrefix(out, "415AC0000000057 ") || strings.Count(strings.TrimSpace(out), "\n") != 0 {
+				t.Errorf("law number search:\n%s", out)
+			}
+		}},
+		{"at --max-chars 500", []string{"at", "個人情報保護法", "--max-chars", "500"}, false, func(t *testing.T, out string) {
+			b := body(out)
+			if !strings.Contains(b, "第一条（目的）") || !strings.Contains(b, "…（省略: 残り") || !strings.Contains(out, "--offset") {
+				t.Errorf("at:\n%s", out)
+			}
 		}},
 		{"grep", []string{"grep", "匿名加工情報", "--type", "act", "--limit", "5"}, false, func(t *testing.T, out string) {
 			m := regexp.MustCompile(`(\d+) 件表示 / 全 (\d+) 件`).FindStringSubmatch(out)

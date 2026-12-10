@@ -24,6 +24,10 @@ houritsu sync     # 初回は partial clone（約 500MB）。2 回目以降は f
 データリポジトリの場所は `--repo PATH` → `$HOURITSU_REPO` → `${XDG_DATA_HOME:-~/.local/share}/houritsu/repo` の順に決まる。自動で clone はしない。
 法令名のインデックス（SQLite）は `<repo の親>/index.sqlite`（`$HOURITSU_INDEX` で変更可）に置き、`main` が変わると次の検索時に作り直す。
 
+初回の clone は回線によって数分かかる（clone・fetch のタイムアウトは 2 時間）。clone は `<repo>.houritsu-clone-tmp` に行い、完了してから所定の場所へ移すので、途中で止まっても不完全なリポジトリは残らない。以前のバージョンで中断して作業ツリーが欠けたリポジトリは `houritsu doctor` が `problem: 作業ツリーが不完全` と報告し、`houritsu sync` が修復する（変更されたファイルがある場合は修復せず止まる）。
+
+partial clone（既定）では過去の版の本文を初回参照時に上流から取得するため、初回の `history --article`・`diff`・`--at` は 10 秒以上かかることがある（実データで 個人情報保護法 第16条の history が初回約 20 秒、2 回目 1 秒未満）。2 回目以降は DESIGN.md 6 章の目標内。初回から速くしたい場合は `houritsu sync --full --repo <新しいパス>` で完全な clone を取る（容量は増える）。
+
 履歴を使うコマンド（`history`・`diff`・`amendment`・`--at`）には完全な履歴が要る。浅いクローン（`git clone --depth`）では境界より前が見えず、出力の note と `[cutoff]` でそのことを示す。
 
 ## 使い方
@@ -39,8 +43,10 @@ houritsu history 個人情報保護法 --article 16 --limit 1  # その条を変
 houritsu diff 個人情報保護法 --article 16 --from 令和2年法律第44号   # 改正の直前 → 直後
 houritsu amendment 令和2年法律第44号                   # 改正法令が変えた法令の一覧
 houritsu grep 匿名加工情報 --type act --limit 5         # 全文検索（ヒットは条単位）
+houritsu at 個人情報保護法 --max-chars 8000 --offset 0  # 法令全文（既定 8000 文字で切り詰め、続きは --offset。最後の手段）
 ```
 
+法令番号は算用数字・全角数字・`令和1年`（= 元年）でも引ける（`令和6年法律第46号` → `令和六年法律第四十六号`）。単独の法令ファイルがない改正法令の番号なら、`amendment` を案内する note を出す。
 本文を返すコマンドは先頭に引用ブロック（法令名・法令番号・条・法令ID・施行版・e-Gov の URL）を付ける。`--json` で機械可読な JSON を出す。
 出力にコミット SHA は含めない（上流は毎日 force-push され SHA が変わるため）。終了コード: 0 成功、1 一般エラー、2 引数誤り、3 見つからない、4 曖昧、5 リポジトリ未取得。
 各コマンドの詳細は `houritsu <command> --help`。
