@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "command": "sync",
+  "data": {
+    "elapsed_ms": 1500,
+    "law_count": 9011,
+    "main_enforced": "2026-12-03",
+    "partial_clone": true,
+    "path": "/r"
+  },
+  "truncated": false,
+  "notes": []
+}

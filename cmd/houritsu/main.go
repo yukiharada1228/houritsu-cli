@@ -1,0 +1,36 @@
+// Command houritsu wires adapters to usecases. It contains no logic.
+package main
+
+import (
+	"context"
+	"os"
+	"os/signal"
+	"time"
+
+	"github.com/yukiharada1228/houritsu-cli/internal/adapter/cli"
+	"github.com/yukiharada1228/houritsu-cli/internal/adapter/gitstore"
+	"github.com/yukiharada1228/houritsu-cli/internal/adapter/presenter"
+	"github.com/yukiharada1228/houritsu-cli/internal/usecase"
+)
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+func store(o cli.Options) *gitstore.Store {
+	home, _ := os.UserHomeDir()
+	path, _ := gitstore.Locate(o.Repo, os.Getenv, home)
+	return gitstore.New(path)
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	deps := cli.Deps{
+		Doctor:    func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o)} },
+		Sync:      func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
+		Presenter: func(o cli.Options) cli.Presenter { return presenter.Presenter{JSON: o.JSON} },
+	}
+	code := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr, deps)
+	stop()
+	os.Exit(code)
+}

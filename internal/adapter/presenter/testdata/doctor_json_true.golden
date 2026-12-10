@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "command": "doctor",
+  "data": {
+    "git": {
+      "available": true,
+      "version": "2.50.1"
+    },
+    "healthy": true,
+    "index": "unavailable",
+    "law_count": 9011,
+    "main_enforced": "2026-12-03",
+    "problems": [],
+    "repo": {
+      "found": true,
+      "last_fetched": "2026-12-10T09:00:00Z",
+      "partial_clone": true,
+      "path": "/data/houritsu/repo",
+      "shallow": false
+    },
+    "upcoming_present": true
+  },
+  "truncated": false,
+  "notes": [
+    "note a"
+  ]
+}
