@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "command": "search",
+  "data": {
+    "laws": [
+      {
+        "abbrev": [
+          "個人情報保護法"
+        ],
+        "category": "憲法",
+        "law_id": "415AC0000000057",
+        "law_num": "平成十五年法律第五十七号",
+        "law_type": "Act",
+        "source": "https://laws.e-gov.go.jp/law/415AC0000000057",
+        "title": "個人情報の保護に関する法律"
+      },
+      {
+        "abbrev": [],
+        "category": "",
+        "law_id": "415CO0000000507",
+        "law_num": "平成十五年政令第五百七号",
+        "law_type": "CabinetOrder",
+        "source": "",
+        "title": "個人情報の保護に関する法律施行令"
+      }
+    ],
+    "query": "個人情報保護法"
+  },
+  "truncated": false,
+  "notes": [
+    "法令インデックスを再構築した（2 件）"
+  ]
+}

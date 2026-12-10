@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "command": "article",
+  "law": {
+    "law_id": "415AC0000000057",
+    "title": "個人情報の保護に関する法律",
+    "law_num": "平成十五年法律第五十七号",
+    "law_type": "Act",
+    "abbrev": [
+      "個人情報保護法"
+    ],
+    "source": "https://laws.e-gov.go.jp/law/415AC0000000057"
+  },
+  "version": {
+    "ref": "main",
+    "enforced": "2026-11-02",
+    "amendment_law_id": "508AC0000000062",
+    "amendment_law_num": "令和八年法律第六十二号",
+    "amendment_title": "防災庁設置法の施行に伴う関係法律の整備等に関する法律",
+    "revision_id": "415AC0000000057_20261102_508AC0000000062",
+    "upcoming": false
+  },
+  "data": {
+    "articles": [
+      {
+        "caption": "定義",
+        "heading": "第十六条（定義）",
+        "label": "第十六条",
+        "suppl": "",
+        "text": "#### 第十六条（定義）\n\nこの章において…"
+      },
+      {
+        "caption": "",
+        "heading": "第七条",
+        "label": "附則（令和六年六月七日法律第四六号抄） 第七条",
+        "suppl": "附　則（令和六年六月七日法律第四六号　抄）",
+        "text": "### 第七条\n\n経過措置。"
+      }
+    ]
+  },
+  "truncated": true,
+  "notes": [
+    "本文を 8000 文字で切り詰めた",
+    "出典：e-Gov法令検索（PDL1.0）、houritsu（Kohei-Wada）を加工"
+  ]
+}

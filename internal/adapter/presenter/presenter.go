@@ -53,6 +53,8 @@ func (Presenter) ExitCode(err error) int { return ExitCode(err) }
 type envelope struct {
 	OK        bool        `json:"ok"`
 	Command   string      `json:"command"`
+	Law       *lawJSON    `json:"law,omitempty"`
+	Version   *verJSON    `json:"version,omitempty"`
 	Data      any         `json:"data,omitempty"`
 	Truncated bool        `json:"truncated"`
 	Notes     []string    `json:"notes"`
@@ -95,6 +97,17 @@ func (p Presenter) Error(w io.Writer, command string, err error) int {
 			for _, c := range amb.Candidates {
 				_, _ = fmt.Fprintf(w, "  %s  %s  %s\n", c.ID, c.Title, c.LawNum)
 			}
+			if amb.Total > len(amb.Candidates) {
+				_, _ = fmt.Fprintf(w, "  …ほか %d 件\n", amb.Total-len(amb.Candidates))
+			}
+			_, _ = fmt.Fprintln(w, "hint: 候補の法令ID（または正式名称）を指定して再実行する")
+		}
+		var aa *domain.AmbiguousArticleError
+		if errors.As(err, &aa) {
+			for _, c := range aa.Candidates {
+				_, _ = fmt.Fprintf(w, "  %s\n", c)
+			}
+			_, _ = fmt.Fprintln(w, "hint: --suppl に附則見出しの一部（例: 令和2年法律第44号）を指定する")
 		}
 	}
 	return ExitCode(err)
