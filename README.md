@@ -26,7 +26,7 @@ houritsu sync     # 初回は partial clone（約 500MB）。2 回目以降は f
 
 初回の clone は回線によって数分かかる（clone・fetch のタイムアウトは 2 時間）。clone は `<repo>.houritsu-clone-tmp` に行い、完了してから所定の場所へ移すので、途中で止まっても不完全なリポジトリは残らない。以前のバージョンで中断して作業ツリーが欠けたリポジトリは `houritsu doctor` が `problem: 作業ツリーが不完全` と報告し、`houritsu sync` が修復する（変更されたファイルがある場合は修復せず止まる）。
 
-partial clone（既定）では過去の版の本文を初回参照時に上流から取得するため、初回の `history --article`・`diff`・`--at` は 10 秒以上かかることがある（実データで 個人情報保護法 第16条の history が初回約 20 秒、2 回目 1 秒未満）。2 回目以降は DESIGN.md 6 章の目標内。初回から速くしたい場合は `houritsu sync --full --repo <新しいパス>` で完全な clone を取る（容量は増える）。
+partial clone（既定）では過去の版の本文を初回参照時に上流から取得するため、初回の `history --article`・`diff`・`--at` は数秒かかることがある（必要な本文はまとめて取得する。実データで改正 50 件超の地方税法の history が初回約 3 秒、法人税法が初回約 2 秒・2 回目 0.7 秒）。2 回目以降は DESIGN.md 6 章の目標内。初回から速くしたい場合は `houritsu sync --full --repo <新しいパス>` で完全な clone を取る（容量は増える）。
 
 履歴を使うコマンド（`history`・`diff`・`amendment`・`--at`）には完全な履歴が要る。浅いクローン（`git clone --depth`）では境界より前が見えず、出力の note と `[cutoff]` でそのことを示す。
 
