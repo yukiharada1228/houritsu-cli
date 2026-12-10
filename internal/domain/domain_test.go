@@ -113,10 +113,11 @@ func TestTypedErrors(t *testing.T) {
 		{&AmbiguousArticleError{Candidates: []string{"a", "b"}}, ErrAmbiguousArticle, CodeAmbiguousArticle},
 		{&NotInForceAtError{ID: "415AC0000000057", Note: CoverageNote}, ErrNotInForceAt, CodeNotInForceAt},
 		{&RepoNotFoundError{Path: "/x"}, ErrRepoNotFound, CodeRepoNotFound},
+		{&InvalidArgumentError{Msg: "bad"}, nil, CodeInvalidArgument},
 	}
 	for _, tt := range tests {
 		wrapped := fmt.Errorf("ctx: %w", tt.err)
-		if !errors.Is(wrapped, tt.sentinel) {
+		if tt.sentinel != nil && !errors.Is(wrapped, tt.sentinel) {
 			t.Errorf("%T does not match its sentinel", tt.err)
 		}
 		if CodeOf(wrapped) != tt.code {

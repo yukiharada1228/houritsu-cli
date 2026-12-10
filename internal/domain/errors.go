@@ -136,3 +136,9 @@ func (e *RepoNotFoundError) Error() string {
 }
 func (e *RepoNotFoundError) Code() ErrorCode      { return CodeRepoNotFound }
 func (e *RepoNotFoundError) Is(target error) bool { return target == ErrRepoNotFound }
+
+// InvalidArgumentError means a command-line argument was malformed.
+type InvalidArgumentError struct{ Msg string }
+
+func (e *InvalidArgumentError) Error() string   { return e.Msg }
+func (e *InvalidArgumentError) Code() ErrorCode { return CodeInvalidArgument }
