@@ -76,6 +76,11 @@ func TestE2E(t *testing.T) {
 		{[]string{"amendment", "427AC0000000065"}, 0, []string{"415CO0000000507", "411AC0000000087"}, nil},
 		{[]string{"amendment", "令和6年法律第5号"}, 3, []string{"LAW_NOT_FOUND", "--upcoming"}, nil},
 		{[]string{"amendment", "令和6年法律第5号", "--upcoming"}, 0, []string{"[未施行]"}, nil},
+		{[]string{"grep", "符号"}, 0, []string{"415AC0000000057  個人情報の保護に関する法律（平成十五年法律第五十七号）  第十六条（定義）", "1 件表示 / 全 1 件"}, nil},
+		{[]string{"grep", "施行期日", "--law", "個人情報保護法", "--limit", "1"}, 0, []string{"附　則 第一条（施行期日）", "全 2 件中 1 件を表示"}, nil},
+		{[]string{"grep", "本文", "--type", "cabinet-order", "--json"}, 0, []string{`"command": "grep"`, "415CO0000000507", `"total": 1`}, []string{"415AC0000000057"}},
+		{[]string{"grep", "政令で定める符号", "--upcoming"}, 0, []string{"時点: upcoming", "第十六条（定義）"}, nil},
+		{[]string{"grep", "個人識別符号", "--at", "2018-01-01"}, 0, []string{"全 0 件"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {

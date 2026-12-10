@@ -24,6 +24,7 @@ type Presenter interface {
 	History(w io.Writer, r usecase.HistoryResult) error
 	Diff(w io.Writer, r usecase.DiffResult, format string) error
 	Amendment(w io.Writer, r usecase.AmendmentResult) error
+	Grep(w io.Writer, r usecase.GrepResult) error
 	Error(w io.Writer, command string, err error) int
 	ExitCode(err error) int
 }
@@ -45,6 +46,7 @@ type Deps struct {
 	History   func(o Options) *usecase.GetHistory
 	Diff      func(o Options) *usecase.DiffVersions
 	Amendment func(o Options) *usecase.FindAmendment
+	Grep      func(o Options) *usecase.GrepText
 	Presenter func(o Options) Presenter
 }
 
@@ -59,7 +61,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 	root := &cobra.Command{
 		Use:           "houritsu",
 		Short:         "日本の法令を条単位で参照する CLI（houritsu データリポジトリを使用）",
-		Example:       "  houritsu search 個人情報保護法\n  houritsu article 個人情報保護法 16\n  houritsu history 個人情報保護法 --article 16 --limit 1\n  houritsu doctor",
+		Example:       "  houritsu search 個人情報保護法\n  houritsu article 個人情報保護法 16\n  houritsu history 個人情報保護法 --article 16 --limit 1\n  houritsu grep 匿名加工情報 --type act --limit 5\n  houritsu doctor",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -111,6 +113,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 	root.AddCommand(doctor, sync)
 	root.AddCommand(referenceCommands(d, &opts, stdout, fail)...)
 	root.AddCommand(timeCommands(d, &opts, stdout, fail)...)
+	root.AddCommand(grepCommand(d, &opts, stdout, fail))
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)

@@ -59,6 +59,10 @@ func main() {
 		Amendment: func(o cli.Options) *usecase.FindAmendment {
 			return &usecase.FindAmendment{Resolver: resolver(o), History: laws(o)}
 		},
+		Grep: func(o cli.Options) *usecase.GrepText {
+			l := laws(o)
+			return &usecase.GrepText{Resolver: resolver(o), Searcher: l, Laws: l}
+		},
 		Presenter: func(o cli.Options) cli.Presenter {
 			return presenter.Presenter{JSON: o.JSON}
 		},

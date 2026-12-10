@@ -58,6 +58,12 @@ func (f fakePresenter) Amendment(w io.Writer, r usecase.AmendmentResult) error {
 	_, err := io.WriteString(w, "amendment "+string(r.LawID)+"\n")
 	return err
 }
+func (f fakePresenter) Grep(w io.Writer, r usecase.GrepResult) error {
+	for _, a := range r.Articles {
+		_, _ = io.WriteString(w, "grep "+string(a.Law.ID)+" "+a.Heading+"\n")
+	}
+	return nil
+}
 func (f fakePresenter) Error(w io.Writer, _ string, err error) int {
 	_, _ = io.WriteString(w, "error "+string(domain.CodeOf(err))+"\n")
 	switch domain.CodeOf(err) {
@@ -105,6 +111,10 @@ func deps(st usecase.RepoStatus, seen *Options) Deps {
 			*seen = o
 			return &usecase.FindAmendment{Resolver: res, History: hist}
 		},
+		Grep: func(o Options) *usecase.GrepText {
+			*seen = o
+			return &usecase.GrepText{Resolver: res, Searcher: refSearcher(), Laws: repo}
+		},
 		Presenter: func(o Options) Presenter { return fakePresenter{json: o.JSON} },
 	}
 }
@@ -145,7 +155,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestHelpHasExamples(t *testing.T) {
-	for _, c := range []string{"doctor", "sync", "search", "info", "toc", "article", "history", "diff", "amendment"} {
+	for _, c := range []string{"doctor", "sync", "search", "info", "toc", "article", "history", "diff", "amendment", "grep"} {
 		var out bytes.Buffer
 		var seen Options
 		if code := Run(context.Background(), []string{c, "--help"}, &out, &out, deps(usecase.RepoStatus{}, &seen)); code != 0 {
@@ -186,6 +196,13 @@ func refRepo() *testutil.FakeLawRepository {
 		Versions: map[domain.LawID]map[string]domain.Version{refPrivacy.ID: {"main": {}, "upcoming": {Upcoming: true}}},
 		ByRef:    map[string]domain.LawDocument{"c1": {Meta: refPrivacy, Body: strings.Replace(body, "定義。", "旧定義。", 1)}, "c2": {Meta: refPrivacy, Body: body}},
 	}
+}
+
+func refSearcher() *testutil.FakeTextSearcher {
+	return &testutil.FakeTextSearcher{Hits: []usecase.GrepHit{
+		{LawID: refPrivacy.ID, Line: 20, Text: "定義。", Ref: domain.NewVersionRef("c2")},
+		{LawID: refPrivacy.ID, Line: 24, Text: "十七。", Ref: domain.NewVersionRef("c2")},
+	}}
 }
 
 func refHistory() *testutil.FakeHistoryReader {
@@ -231,6 +248,11 @@ func TestReferenceCommands(t *testing.T) {
 		{"diff amendment", []string{"diff", "個人情報保護法", "--article", "16", "--from", "令和2年法律第44号"}, 0, []string{"diff 令和二年法律第四十四号 の直前 -> 令和二年法律第四十四号 の直後 unified"}, nil},
 		{"diff bad format", []string{"diff", "個人情報保護法", "--from", "2020-01-01", "--format", "x"}, 2, []string{"INVALID_ARGUMENT"}, nil},
 		{"amendment", []string{"amendment", "令和２年法律第４４号"}, 0, []string{"amendment 502AC0000000044"}, nil},
+		{"grep", []string{"grep", "定義"}, 0, []string{"grep 415AC0000000057 第十六条（定義）"}, []string{"第十七条"}},
+		{"grep with --law", []string{"grep", "十七", "--law", "個人情報保護法", "--type", "act"}, 0, []string{"grep 415AC0000000057 第十七条"}, nil},
+		{"grep no match", []string{"grep", "存在しない語"}, 0, nil, []string{"grep "}},
+		{"grep bad regex", []string{"grep", "(", "--regex"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"grep ambiguous law", []string{"grep", "定義", "--law", "個人情報"}, 4, []string{"AMBIGUOUS_LAW"}, nil},
 		{"amendment unknown", []string{"amendment", "令和9年法律第1号"}, 3, []string{"LAW_NOT_FOUND"}, nil},
 	}
 	for _, tt := range tests {

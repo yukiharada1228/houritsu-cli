@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -211,7 +212,8 @@ func (f *FakeHistoryReader) ByAmendmentLaw(_ context.Context, id domain.LawID, i
 	return out, nil
 }
 
-// FakeTextSearcher returns hits whose text contains the pattern.
+// FakeTextSearcher returns hits whose text contains (or, with Regex,
+// matches) the pattern, restricted to q.LawIDs when given.
 type FakeTextSearcher struct {
 	Hits []usecase.GrepHit
 }
@@ -219,8 +221,23 @@ type FakeTextSearcher struct {
 // Grep implements usecase.TextSearcher.
 func (f *FakeTextSearcher) Grep(_ context.Context, q usecase.GrepQuery) ([]usecase.GrepHit, error) {
 	var out []usecase.GrepHit
+	ids := map[domain.LawID]bool{}
+	for _, id := range q.LawIDs {
+		ids[id] = true
+	}
 	for _, h := range f.Hits {
-		if strings.Contains(h.Text, q.Pattern) {
+		if len(ids) > 0 && !ids[h.LawID] {
+			continue
+		}
+		match := strings.Contains(h.Text, q.Pattern)
+		if q.Regex {
+			re, err := regexp.Compile(q.Pattern)
+			if err != nil {
+				return nil, err
+			}
+			match = re.MatchString(h.Text)
+		}
+		if match {
 			out = append(out, h)
 		}
 	}
