@@ -74,6 +74,8 @@ Codex など `AGENTS.md` を読むエージェントには、例えば次を追�
 
 ## 出典・ライセンス
 
+houritsu-cli のソースコードは [MIT License](LICENSE)。以下の法令データには別の条件が適用される。
+
 出力するデータの出典表示:
 
 > 出典：e-Gov法令検索（PDL1.0）、houritsu（Kohei-Wada）を加工
