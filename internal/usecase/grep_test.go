@@ -110,6 +110,21 @@ func TestGrepTextLawFilterAndSnippet(t *testing.T) {
 	}
 }
 
+func TestGrepTextFullWidth(t *testing.T) {
+	pv := domain.LawDocument{Meta: withPath(privacy), Body: "# 法\n\n#### 第一条\n\nこれをＰＦＩ事業という。\n"}
+	g, _ := grepEnv(pv)
+	r, err := g.Run(context.Background(), usecase.GrepInput{Pattern: "PFI"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Articles) != 1 || r.Articles[0].Snippets[0] != "これをＰＦＩ事業という。" {
+		t.Fatalf("articles = %+v", r.Articles)
+	}
+	if r, _ := g.Run(context.Background(), usecase.GrepInput{Pattern: "PFI", Regex: true}); len(r.Articles) != 0 {
+		t.Fatalf("regex should not add full-width alternatives: %+v", r.Articles)
+	}
+}
+
 func TestGrepTextErrors(t *testing.T) {
 	g, _ := grepEnv()
 	for _, in := range []usecase.GrepInput{{}, {Pattern: "(", Regex: true}, {Pattern: "x", Limit: -1}} {

@@ -41,7 +41,13 @@ func (l *Laws) Grep(ctx context.Context, q usecase.GrepQuery) ([]usecase.GrepHit
 	} else {
 		args = append(args, "-F")
 	}
-	args = append(args, "-e", q.Pattern, commit, "--")
+	args = append(args, "-e", q.Pattern)
+	if !q.Regex {
+		for _, a := range q.Alternatives {
+			args = append(args, "-e", a)
+		}
+	}
+	args = append(args, commit, "--")
 	args = append(args, grepPathspecs(q)...)
 
 	timeout := l.Store.SyncTimeout

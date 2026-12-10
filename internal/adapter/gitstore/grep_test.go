@@ -32,6 +32,8 @@ func TestGrep(t *testing.T) {
 		{"repealed law on main", usecase.GrepQuery{Pattern: "廃止前の本文"}, nil},
 		{"upcoming", usecase.GrepQuery{Pattern: "政令で定める符号", At: domain.Upcoming()}, []string{testutil.PathPrivacy}},
 		{"before 1970", usecase.GrepQuery{Pattern: "天皇", At: at1960}, []string{testutil.PathConstitution, testutil.PathConstitution}},
+		{"alternatives", usecase.GrepQuery{Pattern: "存在しない語", Alternatives: []string{"個人識別符号"}}, []string{testutil.PathPrivacy, testutil.PathPrivacy}},
+		{"alternatives ignored for regex", usecase.GrepQuery{Pattern: "存在しない語", Regex: true, Alternatives: []string{"個人識別符号"}}, nil},
 		{"limit", usecase.GrepQuery{Pattern: "の", Limit: 2}, []string{"*", "*"}},
 	}
 	for _, tt := range tests {

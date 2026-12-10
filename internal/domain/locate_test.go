@@ -100,3 +100,11 @@ func FuzzNodeAtLine(f *testing.F) {
 		}
 	})
 }
+
+func TestFullWidthASCII(t *testing.T) {
+	for in, want := range map[string]string{"PFI法": "ＰＦＩ法", "第2項 a~": "第２項\u3000ａ～", "": "", "漢字": "漢字"} {
+		if got := FullWidthASCII(in); got != want {
+			t.Errorf("FullWidthASCII(%q) = %q; want %q", in, got, want)
+		}
+	}
+}

@@ -130,3 +130,18 @@ func SentenceWindow(line string, start, end int) string {
 	}
 	return s
 }
+
+// FullWidthASCII converts printable ASCII to its full-width form (and the
+// space to the ideographic space), the way statute text writes Latin
+// letters and digits (ＰＦＩ, ２). Other runes are kept.
+func FullWidthASCII(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == ' ':
+			return '\u3000'
+		case r > ' ' && r <= '~':
+			return r + 0xFEE0
+		}
+		return r
+	}, s)
+}

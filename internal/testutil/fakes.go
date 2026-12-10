@@ -230,6 +230,9 @@ func (f *FakeTextSearcher) Grep(_ context.Context, q usecase.GrepQuery) ([]useca
 			continue
 		}
 		match := strings.Contains(h.Text, q.Pattern)
+		for _, a := range q.Alternatives {
+			match = match || strings.Contains(h.Text, a)
+		}
 		if q.Regex {
 			re, err := regexp.Compile(q.Pattern)
 			if err != nil {

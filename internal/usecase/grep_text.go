@@ -84,6 +84,14 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 		}
 	}
 	q := GrepQuery{Pattern: in.Pattern, Regex: in.Regex, Types: in.Types, At: in.At, Limit: MaxGrepLines + 1}
+	patterns := []string{in.Pattern}
+	if !in.Regex {
+		// Statute text writes Latin letters and digits in full width.
+		if fw := domain.FullWidthASCII(in.Pattern); fw != in.Pattern {
+			q.Alternatives = []string{fw}
+			patterns = append(patterns, fw)
+		}
+	}
 	if in.Law != "" {
 		meta, notes, err := g.Resolver.Resolve(ctx, in.Law)
 		res.Notes = append(res.Notes, notes...)
@@ -142,7 +150,7 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 		}
 		groups := make([][]GrepArticle, len(docs))
 		for i, doc := range docs {
-			groups[i] = groupArticles(doc, laws[start+i].hits, in.Pattern, re)
+			groups[i] = groupArticles(doc, laws[start+i].hits, patterns, re)
 		}
 		// Within a batch, stronger law types (憲法 > 法律 > ...) come first.
 		order := make([]int, len(docs))
@@ -186,7 +194,7 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 }
 
 // groupArticles maps the lines of one law to the articles containing them.
-func groupArticles(doc domain.LawDocument, hits []GrepHit, pattern string, re *regexp.Regexp) []GrepArticle {
+func groupArticles(doc domain.LawDocument, hits []GrepHit, patterns []string, re *regexp.Regexp) []GrepArticle {
 	s := domain.ParseStructure(doc.Body)
 	var out []GrepArticle
 	idx := map[int]int{} // node line -> index in out
@@ -212,20 +220,25 @@ func groupArticles(doc domain.LawDocument, hits []GrepHit, pattern string, re *r
 		}
 		out[i].Lines++
 		if len(out[i].Snippets) < MaxGrepSnippets {
-			out[i].Snippets = append(out[i].Snippets, snippet(h.Text, pattern, re))
+			out[i].Snippets = append(out[i].Snippets, snippet(h.Text, patterns, re))
 		}
 	}
 	return out
 }
 
-func snippet(line, pattern string, re *regexp.Regexp) string {
+func snippet(line string, patterns []string, re *regexp.Regexp) string {
 	start, end := -1, -1
 	if re != nil {
 		if m := re.FindStringIndex(line); m != nil {
 			start, end = m[0], m[1]
 		}
-	} else if i := strings.Index(line, pattern); i >= 0 {
-		start, end = i, i+len(pattern)
+	} else {
+		for _, p := range patterns {
+			if i := strings.Index(line, p); i >= 0 {
+				start, end = i, i+len(p)
+				break
+			}
+		}
 	}
 	return domain.SentenceWindow(line, start, end)
 }

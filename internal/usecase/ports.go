@@ -43,11 +43,14 @@ type HistoryReader interface {
 // GrepQuery is a full-text search request.
 type GrepQuery struct {
 	Pattern string
-	Regex   bool
-	LawIDs  []domain.LawID   // empty = all laws
-	Types   []domain.LawType // empty = all types
-	At      domain.PointInTime
-	Limit   int // maximum number of lines returned; 0 = no limit
+	// Alternatives are further fixed strings matched like Pattern (a line
+	// matching any of them is a hit). Ignored when Regex is set.
+	Alternatives []string
+	Regex        bool
+	LawIDs       []domain.LawID   // empty = all laws
+	Types        []domain.LawType // empty = all types
+	At           domain.PointInTime
+	Limit        int // maximum number of lines returned; 0 = no limit
 }
 
 // GrepHit is one matching line. The usecase groups hits per article.

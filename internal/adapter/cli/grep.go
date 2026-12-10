@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -19,7 +20,7 @@ func grepCommand(d Deps, opts *Options, stdout io.Writer, fail func(string, erro
 		Use:   "grep <PATTERN>",
 		Short: "全文検索。ヒットを条単位にまとめ、一致文と前後 1 文を表示する",
 		Long: "法令の全文を検索し、ヒットを条単位（附則の条は附則見出し付き）にまとめて表示する。\n" +
-			"既定は固定文字列の検索。--regex で正規表現（POSIX 拡張）。--limit は条の件数で、超えた分は総件数と\n" +
+			"既定は固定文字列の検索で、半角英数字は全角でも探す（例: PFI で ＰＦＩ も一致）。--regex で正規表現（POSIX 拡張）。--limit は条の件数で、超えた分は総件数と\n" +
 			"絞り込み方法を note に出す。--at で過去の時点、--upcoming で未施行の改正を含む版を検索する。",
 		Example: "  houritsu grep 匿名加工情報 --type act --limit 5\n  houritsu grep 仮名加工情報 --law 個人情報保護法\n" +
 			"  houritsu grep '個人(識別)?符号' --regex --type act\n  houritsu grep 匿名加工情報 --law 個人情報保護法 --at 2016-01-01",
@@ -35,10 +36,9 @@ func grepCommand(d Deps, opts *Options, stdout io.Writer, fail func(string, erro
 				fail("grep", err)
 				return nil
 			}
-			pattern := args[0]
-			if !regex {
-				pattern = normalize(pattern)
-			}
+			// The pattern is not NFKC-normalized: statute text keeps full-width
+			// letters and digits, and the usecase also searches that form.
+			pattern := strings.TrimSpace(args[0])
 			r, err := d.Grep(*opts).Run(cmd.Context(), usecase.GrepInput{
 				Pattern: pattern, Regex: regex, Law: normalize(law), Types: ts, At: at, Limit: limit,
 			})
