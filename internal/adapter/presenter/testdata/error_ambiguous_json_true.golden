@@ -1,0 +1,17 @@
+{
+  "ok": false,
+  "command": "article",
+  "truncated": false,
+  "notes": [],
+  "error": {
+    "code": "AMBIGUOUS_LAW",
+    "message": "\"個人情報\" matches 1 laws; specify a law_id",
+    "candidates": [
+      {
+        "law_id": "415AC0000000057",
+        "law_num": "平成十五年法律第五十七号",
+        "title": "個人情報の保護に関する法律"
+      }
+    ]
+  }
+}
