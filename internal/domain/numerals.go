@@ -77,9 +77,10 @@ func placeValue(s string) (int, error) {
 		if u >= lastUnit {
 			return 0, ErrInvalidNumeral
 		}
-		if pending == -1 {
+		switch pending {
+		case -1:
 			pending = 1
-		} else if pending == 1 {
+		case 1:
 			// "一十" / "一百" is not used in statutes; "一千" is tolerated.
 			if u != 1000 {
 				return 0, ErrInvalidNumeral

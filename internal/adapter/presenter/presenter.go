@@ -89,11 +89,11 @@ func (p Presenter) Error(w io.Writer, command string, err error) int {
 		_ = writeJSON(w, envelope{OK: false, Command: command, Notes: []string{},
 			Error: &errPayload{Code: code, Message: err.Error(), Candidates: candidates(err)}})
 	} else {
-		fmt.Fprintf(w, "error [%s]: %s\n", code, err)
+		_, _ = fmt.Fprintf(w, "error [%s]: %s\n", code, err)
 		var amb *domain.AmbiguousLawError
 		if errors.As(err, &amb) {
 			for _, c := range amb.Candidates {
-				fmt.Fprintf(w, "  %s  %s  %s\n", c.ID, c.Title, c.LawNum)
+				_, _ = fmt.Fprintf(w, "  %s  %s  %s\n", c.ID, c.Title, c.LawNum)
 			}
 		}
 	}
