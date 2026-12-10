@@ -48,6 +48,17 @@ func main() {
 		Article: func(o cli.Options) *usecase.GetArticle {
 			return &usecase.GetArticle{Resolver: resolver(o), Laws: laws(o)}
 		},
+		History: func(o cli.Options) *usecase.GetHistory {
+			l := laws(o)
+			return &usecase.GetHistory{Resolver: resolver(o), Laws: l, History: l}
+		},
+		Diff: func(o cli.Options) *usecase.DiffVersions {
+			l := laws(o)
+			return &usecase.DiffVersions{Resolver: resolver(o), Laws: l, History: l}
+		},
+		Amendment: func(o cli.Options) *usecase.FindAmendment {
+			return &usecase.FindAmendment{Resolver: resolver(o), History: laws(o)}
+		},
 		Presenter: func(o cli.Options) cli.Presenter {
 			return presenter.Presenter{JSON: o.JSON}
 		},
