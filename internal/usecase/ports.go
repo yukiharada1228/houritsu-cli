@@ -26,10 +26,16 @@ type HistoryQuery struct {
 	Limit           int // 0 = no limit
 }
 
-// HistoryReader reads amendment history from commit metadata.
+// HistoryReader reads amendment history from commit metadata. Results are
+// newest first; Amendment.Ref of an entry that did not delete the file can
+// be passed to LawRepository.LoadMany.
 type HistoryReader interface {
 	Amendments(ctx context.Context, id domain.LawID, q HistoryQuery) ([]domain.Amendment, error)
 	ByAmendmentLaw(ctx context.Context, amendmentID domain.LawID, includeUpcoming bool) ([]domain.Amendment, error)
+	// AmendmentLawID finds the ID of an amending law from its law number
+	// (kanji spelling, as in the 改正法令: line). It returns "" when no
+	// revision names it.
+	AmendmentLawID(ctx context.Context, lawNum string, includeUpcoming bool) (domain.LawID, error)
 }
 
 // GrepQuery is a full-text search request.

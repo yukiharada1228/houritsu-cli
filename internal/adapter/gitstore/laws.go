@@ -109,7 +109,7 @@ func (l *Laws) revFor(ctx context.Context, at domain.PointInTime) (string, error
 		return RefUpcoming, nil
 	case domain.PointAt:
 		if at.NeedsTrailerScan() {
-			return "", &domain.InvalidArgumentError{Msg: "dates before 1970-01-02 are not supported yet"}
+			return l.scanEnforced(ctx, at)
 		}
 		before := at.Date.Format("2006-01-02") + "T23:59:59+09:00"
 		out, err := l.Store.git(ctx, "rev-list", "-1", "--before="+before, BranchMain)
@@ -165,6 +165,30 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 	return doc, v, nil
 }
 
+// scanEnforced resolves a date before 1970-01-02, where upstream clamps
+// commit dates, by reading the Enforced trailers of the clamped commits
+// (DESIGN.md 3.3). It returns "" when nothing was in force yet.
+func (l *Laws) scanEnforced(ctx context.Context, at domain.PointInTime) (string, error) {
+	before := domain.EpochFloor.Format("2006-01-02") + "T23:59:59+09:00"
+	out, err := l.Store.git(ctx, "log", "--first-parent", "--before="+before,
+		"--format=%H%x00%(trailers:key=Enforced,valueonly,separator=%x2c)", BranchMain, "--")
+	if err != nil {
+		return "", err
+	}
+	want := at.Date.Format("2006-01-02")
+	for _, line := range strings.Split(out, "\n") {
+		commit, enf, ok := strings.Cut(line, "\x00")
+		if !ok {
+			continue
+		}
+		e := domain.ParseEnforced(strings.TrimSpace(enf))
+		if e.Status == domain.EnforcedDate && e.Date <= want {
+			return commit, nil // newest first: the first one in force wins
+		}
+	}
+	return "", nil
+}
+
 var lawTypeDirs = []string{"act", "cabinet-order", "constitution", "imperial-order", "ministerial-ordinance", "rule"}
 
 // findPath locates laws/<type>/<id[:3]>/<id>.md in commit.
@@ -183,25 +207,32 @@ func (l *Laws) findPath(ctx context.Context, commit string, id domain.LawID) (st
 	return firstLine(out), nil
 }
 
-// LoadMany implements usecase.LawRepository.
+// LoadMany implements usecase.LawRepository. Refs produced by the history
+// reader carry the blob path; all versions are read in one cat-file batch.
 func (l *Laws) LoadMany(ctx context.Context, id domain.LawID, versions []domain.VersionRef) ([]domain.LawDocument, error) {
+	objs := make([]string, len(versions))
+	paths := make([]string, len(versions))
+	for i, v := range versions {
+		commit, p, ok := strings.Cut(v.Internal(), ":")
+		if !ok {
+			var err error
+			if p, err = l.findPath(ctx, commit, id); err != nil {
+				return nil, err
+			}
+			if p == "" {
+				return nil, &domain.NotInForceAtError{ID: id, Note: domain.CoverageNote}
+			}
+		}
+		objs[i], paths[i] = commit+":"+p, p
+	}
 	out := make([]domain.LawDocument, 0, len(versions))
-	for _, v := range versions {
-		path, err := l.findPath(ctx, v.Internal(), id)
-		if err != nil {
-			return nil, err
-		}
-		if path == "" {
-			return nil, &domain.NotInForceAtError{ID: id, Note: domain.CoverageNote}
-		}
-		err = l.Store.catFile(ctx, []string{v.Internal() + ":" + path}, func(_ int, data []byte) error {
-			d, perr := l.ParseDoc(path, data)
-			out = append(out, d)
-			return perr
-		})
-		if err != nil {
-			return nil, err
-		}
+	err := l.Store.catFile(ctx, objs, func(i int, data []byte) error {
+		d, perr := l.ParseDoc(paths[i], data)
+		out = append(out, d)
+		return perr
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
