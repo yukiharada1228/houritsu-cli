@@ -126,6 +126,18 @@ func commitOf(r domain.VersionRef) string {
 // shallowCommits returns the boundary commits of a shallow clone (empty
 // for a full or partial clone).
 func (l *Laws) shallowCommits(ctx context.Context) map[string]bool {
+	if !l.Memoize {
+		return l.readShallow(ctx)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.shallow == nil {
+		l.shallow = l.readShallow(ctx)
+	}
+	return l.shallow
+}
+
+func (l *Laws) readShallow(ctx context.Context) map[string]bool {
 	set := map[string]bool{}
 	p, err := l.Store.git(ctx, "rev-parse", "--git-path", "shallow")
 	if err != nil {

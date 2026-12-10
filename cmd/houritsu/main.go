@@ -25,8 +25,17 @@ func store(o cli.Options) *gitstore.Store {
 	return gitstore.New(path)
 }
 
+// One process runs one command, so the git-backed repository is shared by
+// the resolver and the usecase and memoizes repository-wide reads.
+var lawsByOpts = map[cli.Options]*gitstore.Laws{}
+
 func laws(o cli.Options) *gitstore.Laws {
-	return &gitstore.Laws{Store: store(o), ParseDoc: mdparser.Parse, ParseMeta: mdparser.ParseFrontmatterOnly}
+	if l, ok := lawsByOpts[o]; ok {
+		return l
+	}
+	l := &gitstore.Laws{Store: store(o), ParseDoc: mdparser.Parse, ParseMeta: mdparser.ParseFrontmatterOnly, Memoize: true}
+	lawsByOpts[o] = l
+	return l
 }
 
 func index(o cli.Options) *sqliteindex.Index {

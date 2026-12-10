@@ -30,6 +30,16 @@ type Laws struct {
 	Store     *Store
 	ParseDoc  DocParser
 	ParseMeta MetaParser
+	// Memoize caches repository-wide reads (the stamp of main and the
+	// shallow boundary) for the lifetime of the value. It suits a
+	// single-shot CLI process, where the resolver, the repository and the
+	// history reader would otherwise repeat the same git calls; a
+	// long-lived process must leave it off to see sync updates.
+	Memoize bool
+
+	mu      sync.Mutex
+	stamp   string
+	shallow map[string]bool
 }
 
 var (
@@ -46,9 +56,19 @@ func (l *Laws) notFound(ctx context.Context, err error) error {
 
 // Stamp implements usecase.LawCatalog: the tree of main (opaque, never printed).
 func (l *Laws) Stamp(ctx context.Context) (string, error) {
+	if l.Memoize {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.stamp != "" {
+			return l.stamp, nil
+		}
+	}
 	out, err := l.Store.git(ctx, "rev-parse", "--verify", "-q", BranchMain+"^{tree}")
 	if err != nil {
 		return "", l.notFound(ctx, err)
+	}
+	if l.Memoize {
+		l.stamp = out
 	}
 	return out, nil
 }
@@ -152,21 +172,31 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 	if err != nil {
 		return domain.LawDocument{}, domain.Version{}, err
 	}
-	path, err := l.findPath(ctx, commit, id)
-	if err != nil {
-		return domain.LawDocument{}, domain.Version{}, err
+	// Read the file in one cat-file call by asking for every possible
+	// type directory; the absent ones are reported missing.
+	cands := candidatePaths(id)
+	objs := make([]string, len(cands))
+	for i, p := range cands {
+		objs[i] = commit + ":" + p
 	}
-	if path == "" {
-		return domain.LawDocument{}, domain.Version{}, notIn
-	}
-	var doc domain.LawDocument
-	err = l.Store.catFile(ctx, []string{commit + ":" + path}, func(_ int, data []byte) error {
+	var (
+		doc  domain.LawDocument
+		path string
+	)
+	err = l.Store.catFileOpt(ctx, objs, true, func(i int, data []byte) error {
+		if data == nil || path != "" {
+			return nil
+		}
+		path = cands[i]
 		var perr error
 		doc, perr = l.ParseDoc(path, data)
 		return perr
 	})
 	if err != nil {
 		return domain.LawDocument{}, domain.Version{}, err
+	}
+	if path == "" {
+		return domain.LawDocument{}, domain.Version{}, notIn
 	}
 	v := domain.Version{
 		Ref:        domain.NewVersionRef(commit),
@@ -215,6 +245,18 @@ func (l *Laws) scanEnforced(ctx context.Context, at domain.PointInTime) (string,
 }
 
 var lawTypeDirs = []string{"act", "cabinet-order", "constitution", "imperial-order", "ministerial-ordinance", "rule"}
+
+// candidatePaths lists laws/<type>/<id[:3]>/<id>.md for every type.
+func candidatePaths(id domain.LawID) []string {
+	if len(id) < 3 || strings.ContainsAny(string(id), "/:\n") {
+		return nil
+	}
+	out := make([]string, len(lawTypeDirs))
+	for i, t := range lawTypeDirs {
+		out[i] = "laws/" + t + "/" + string(id)[:3] + "/" + string(id) + ".md"
+	}
+	return out
+}
 
 // findPath locates laws/<type>/<id[:3]>/<id>.md in commit.
 func (l *Laws) findPath(ctx context.Context, commit string, id domain.LawID) (string, error) {
@@ -265,6 +307,15 @@ func (l *Laws) LoadMany(ctx context.Context, id domain.LawID, versions []domain.
 // catFile streams the objects through one git cat-file --batch process and
 // calls fn with each blob's content in order.
 func (s *Store) catFile(ctx context.Context, objs []string, fn func(i int, data []byte) error) error {
+	return s.catFileOpt(ctx, objs, false, fn)
+}
+
+// catFileOpt is catFile; with allowMissing, a missing object calls fn
+// with nil data instead of failing.
+func (s *Store) catFileOpt(ctx context.Context, objs []string, allowMissing bool, fn func(i int, data []byte) error) error {
+	if len(objs) == 0 {
+		return nil
+	}
 	timeout := s.Timeout
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -316,6 +367,13 @@ func (s *Store) catFile(ctx context.Context, objs []string, fn func(i int, data 
 			break
 		}
 		f := strings.Fields(header)
+		if len(f) >= 2 && f[len(f)-1] == "missing" && allowMissing {
+			if err := fn(i, nil); err != nil {
+				ferr = err
+				break
+			}
+			continue
+		}
 		if len(f) == 2 && f[1] == "missing" {
 			ferr = fmt.Errorf("git cat-file: object missing for %s", filepath.Base(objs[i]))
 			break
