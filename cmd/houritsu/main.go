@@ -15,6 +15,9 @@ import (
 	"github.com/yukiharada1228/houritsu-cli/internal/usecase"
 )
 
+// version is set by GoReleaser (-ldflags "-X main.version=...").
+var version = "dev"
+
 type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
@@ -25,8 +28,17 @@ func store(o cli.Options) *gitstore.Store {
 	return gitstore.New(path)
 }
 
+// One process runs one command, so the git-backed repository is shared by
+// the resolver and the usecase and memoizes repository-wide reads.
+var lawsByOpts = map[cli.Options]*gitstore.Laws{}
+
 func laws(o cli.Options) *gitstore.Laws {
-	return &gitstore.Laws{Store: store(o), ParseDoc: mdparser.Parse, ParseMeta: mdparser.ParseFrontmatterOnly}
+	if l, ok := lawsByOpts[o]; ok {
+		return l
+	}
+	l := &gitstore.Laws{Store: store(o), ParseDoc: mdparser.Parse, ParseMeta: mdparser.ParseFrontmatterOnly, Memoize: true}
+	lawsByOpts[o] = l
+	return l
 }
 
 func index(o cli.Options) *sqliteindex.Index {
@@ -40,11 +52,12 @@ func resolver(o cli.Options) *usecase.LawResolver {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	deps := cli.Deps{
-		Doctor: func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o), Index: index(o)} },
-		Sync:   func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
-		Search: func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
-		Info:   func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
-		TOC:    func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
+		Version: version,
+		Doctor:  func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o), Index: index(o)} },
+		Sync:    func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
+		Search:  func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
+		Info:    func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
+		TOC:     func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
 		Article: func(o cli.Options) *usecase.GetArticle {
 			return &usecase.GetArticle{Resolver: resolver(o), Laws: laws(o)}
 		},
@@ -58,6 +71,10 @@ func main() {
 		},
 		Amendment: func(o cli.Options) *usecase.FindAmendment {
 			return &usecase.FindAmendment{Resolver: resolver(o), History: laws(o)}
+		},
+		Grep: func(o cli.Options) *usecase.GrepText {
+			l := laws(o)
+			return &usecase.GrepText{Resolver: resolver(o), Searcher: l, Laws: l}
 		},
 		Presenter: func(o cli.Options) cli.Presenter {
 			return presenter.Presenter{JSON: o.JSON}

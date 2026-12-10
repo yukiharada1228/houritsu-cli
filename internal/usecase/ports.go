@@ -14,7 +14,9 @@ type LawRepository interface {
 	// Load returns the document in force at the point. When the law file did
 	// not exist at that point it returns *domain.NotInForceAtError.
 	Load(ctx context.Context, id domain.LawID, at domain.PointInTime) (domain.LawDocument, domain.Version, error)
-	// LoadMany reads several versions at once (used by history).
+	// LoadMany reads several versions at once (used by history and grep).
+	// Refs that carry their own path (from HistoryReader or TextSearcher)
+	// may belong to different laws; id is used only for refs without one.
 	LoadMany(ctx context.Context, id domain.LawID, versions []domain.VersionRef) ([]domain.LawDocument, error)
 }
 
@@ -41,19 +43,25 @@ type HistoryReader interface {
 // GrepQuery is a full-text search request.
 type GrepQuery struct {
 	Pattern string
-	Regex   bool
-	LawIDs  []domain.LawID   // empty = all laws
-	Types   []domain.LawType // empty = all types
-	At      domain.PointInTime
-	Limit   int
+	// Alternatives are further fixed strings matched like Pattern (a line
+	// matching any of them is a hit). Ignored when Regex is set.
+	Alternatives []string
+	Regex        bool
+	LawIDs       []domain.LawID   // empty = all laws
+	Types        []domain.LawType // empty = all types
+	At           domain.PointInTime
+	Limit        int // maximum number of lines returned; 0 = no limit
 }
 
 // GrepHit is one matching line. The usecase groups hits per article.
 type GrepHit struct {
 	LawID domain.LawID
 	Path  string
-	Line  int
-	Text  string
+	Line  int    // 1-based line in the file (frontmatter included)
+	Text  string // the whole line, without the newline
+	// Ref is the version the line was found in; it can be passed to
+	// LawRepository.LoadMany.
+	Ref domain.VersionRef
 }
 
 // TextSearcher runs full-text search. It is separate from HistoryReader
