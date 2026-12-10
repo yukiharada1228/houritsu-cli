@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -36,6 +37,10 @@ func (f fakePresenter) TOC(w io.Writer, r usecase.TOCResult) error {
 	for _, e := range r.Entries {
 		_, _ = io.WriteString(w, "toc "+e.Heading+"\n")
 	}
+	return nil
+}
+func (f fakePresenter) FullText(w io.Writer, r usecase.FullTextResult) error {
+	_, _ = io.WriteString(w, fmt.Sprintf("at %s offset=%d next=%d truncated=%v\n%s\n", r.Law.ID, r.Offset, r.NextOffset, r.Truncated, r.Text))
 	return nil
 }
 func (f fakePresenter) Article(w io.Writer, r usecase.ArticleResult) error {
@@ -94,7 +99,11 @@ func deps(st usecase.RepoStatus, seen *Options) Deps {
 		Info:    func(o Options) *usecase.GetInfo { *seen = o; return &usecase.GetInfo{Resolver: res, Laws: repo} },
 		TOC:     func(o Options) *usecase.GetTOC { *seen = o; return &usecase.GetTOC{Resolver: res, Laws: repo} },
 		Article: func(o Options) *usecase.GetArticle { *seen = o; return &usecase.GetArticle{Resolver: res, Laws: repo} },
-		Doctor:  func(o Options) *usecase.Doctor { *seen = o; return &usecase.Doctor{Repo: f} },
+		FullText: func(o Options) *usecase.GetFullText {
+			*seen = o
+			return &usecase.GetFullText{Resolver: res, Laws: repo}
+		},
+		Doctor: func(o Options) *usecase.Doctor { *seen = o; return &usecase.Doctor{Repo: f} },
 		Sync: func(o Options) *usecase.SyncRepo {
 			*seen = o
 			return &usecase.SyncRepo{Repo: f, Clock: &testutil.FakeClock{}}
@@ -253,6 +262,13 @@ func TestReferenceCommands(t *testing.T) {
 		{"grep no match", []string{"grep", "存在しない語"}, 0, nil, []string{"grep "}},
 		{"grep bad regex", []string{"grep", "(", "--regex"}, 2, []string{"INVALID_ARGUMENT"}, nil},
 		{"grep ambiguous law", []string{"grep", "定義", "--law", "個人情報"}, 4, []string{"AMBIGUOUS_LAW"}, nil},
+		{"at", []string{"at", "個人情報保護法"}, 0, []string{"at 415AC0000000057 offset=0 next=0 truncated=false", "第十六条（定義）", "第十七条"}, nil},
+		{"at truncated", []string{"at", "個人情報保護法", "--max-chars", "20"}, 0, []string{"truncated=true"}, []string{"第十七条"}},
+		{"at offset", []string{"at", "個人情報保護法", "--offset", "5", "--max-chars", "0"}, 0, []string{"offset=5"}, nil},
+		{"at --upcoming", []string{"at", "個人情報保護法", "--upcoming"}, 0, []string{"at 415AC0000000057"}, nil},
+		{"at not in force", []string{"at", "個人情報保護法", "--at", "2000-01-01"}, 3, []string{"NOT_IN_FORCE_AT"}, nil},
+		{"at bad offset", []string{"at", "個人情報保護法", "--offset", "-1"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"at ambiguous", []string{"at", "個人情報"}, 4, []string{"AMBIGUOUS_LAW"}, nil},
 		{"amendment unknown", []string{"amendment", "令和9年法律第1号"}, 3, []string{"LAW_NOT_FOUND"}, nil},
 	}
 	for _, tt := range tests {

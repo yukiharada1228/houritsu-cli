@@ -59,6 +59,9 @@ func main() {
 		Search:  func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
 		Info:    func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
 		TOC:     func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
+		FullText: func(o cli.Options) *usecase.GetFullText {
+			return &usecase.GetFullText{Resolver: resolver(o), Laws: laws(o)}
+		},
 		Article: func(o cli.Options) *usecase.GetArticle {
 			return &usecase.GetArticle{Resolver: resolver(o), Laws: laws(o)}
 		},
