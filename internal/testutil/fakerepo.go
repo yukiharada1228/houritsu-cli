@@ -60,6 +60,7 @@ func NewFakeRepo(t testing.TB) *FakeRepo {
 		t.Fatal(err)
 	}
 	r.git(t, "", "init", "-q", "-b", "main")
+	r.git(t, "", "config", "uploadpack.allowFilter", "true")
 
 	r.write(t, PathConstitution, constitution)
 	r.write(t, PathPenalCode, penalCode)
