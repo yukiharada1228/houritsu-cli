@@ -84,6 +84,11 @@ func (g *GetHistory) Run(ctx context.Context, in HistoryInput) (HistoryResult, e
 		ref = r
 	}
 	meta, notes, err := g.Resolver.Resolve(ctx, in.Law)
+	if errors.Is(err, domain.ErrLawNotFound) && domain.LooksLikeLawID(in.Law) {
+		// A law deleted from main (廃止) is not in the index but still has a history.
+		meta, err = domain.LawMeta{ID: domain.LawID(in.Law)}, nil
+		notes = append(notes, "main にない法令（廃止等）。法令IDで履歴を引いた")
+	}
 	res := HistoryResult{Law: meta, Notes: notes}
 	if err != nil {
 		return res, err
@@ -114,6 +119,9 @@ func (g *GetHistory) Run(ctx context.Context, in HistoryInput) (HistoryResult, e
 	if in.Limit > 0 && len(entries) > in.Limit {
 		entries, res.Truncated = entries[:in.Limit], true
 		res.Notes = append(res.Notes, fmt.Sprintf("%d 件までを表示した。--limit を増やすか --since/--until で絞る", in.Limit))
+	}
+	if meta.Title == "" && len(entries) == 0 {
+		return res, &domain.LawNotFoundError{Query: in.Law}
 	}
 	res.Entries = entries
 	for _, e := range entries {

@@ -162,6 +162,14 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 		RevisionID: doc.Meta.RevisionID,
 		Upcoming:   at.Kind == domain.PointUpcoming,
 	}
+	if v.Enforced.Status == domain.EnforcedUnknown && v.Amendment.LawNum == "" {
+		// No amendment in the frontmatter: fall back to the commit that last
+		// changed the file.
+		if out, err := l.Store.git(ctx, "log", "-1", "--format=%B", commit, "--", path); err == nil && out != "" {
+			a := parseBody(out)
+			v.Enforced, v.Amendment = a.Enforced, a.Law
+		}
+	}
 	return doc, v, nil
 }
 
