@@ -12,43 +12,86 @@ import (
 	"github.com/yukiharada1228/houritsu-cli/internal/testutil"
 )
 
-func TestBinaryDoctorAndSync(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "houritsu")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+var bin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "houritsu-e2e")
+	if err != nil {
+		panic(err)
 	}
-	up := testutil.NewFakeRepo(t)
-	sha := regexp.MustCompile(`[0-9a-f]{40}`)
-	run := func(args ...string) (string, int) {
-		cmd := exec.Command(bin, args...)
-		cmd.Env = append(testutil.GitEnv(""), "HOURITSU_REPO=")
-		out, err := cmd.CombinedOutput()
-		code := 0
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			code = ee.ExitCode()
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if sha.Match(out) {
-			t.Fatalf("output contains a sha:\n%s", out)
-		}
-		return string(out), code
+	bin = filepath.Join(dir, "houritsu")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+var reSHA = regexp.MustCompile(`[0-9a-f]{40}`)
+
+func TestE2E(t *testing.T) {
+	repo := testutil.NewFakeRepo(t)
+	index := filepath.Join(t.TempDir(), "index.sqlite")
+	env := append(testutil.GitEnv(""), "HOURITSU_REPO="+repo.Dir, "HOURITSU_INDEX="+index)
+
+	tests := []struct {
+		args []string
+		code int
+		want []string
+		not  []string
+	}{
+		{[]string{"search", "個人情報保護法"}, 0, []string{"415AC0000000057  法律  個人情報の保護に関する法律（個人情報保護法）"}, nil},
+		{[]string{"search", "個人情報", "--json"}, 0, []string{`"ok": true`, "415CO0000000507"}, nil},
+		{[]string{"article", "個人情報保護法", "16"}, 0, []string{"[個人情報の保護に関する法律（平成十五年法律第五十七号） 第十六条]", "law_id: 415AC0000000057", "#### 第十六条（定義）"}, []string{"第十六条の二", "第十七条"}},
+		{[]string{"article", "個人情報保護法", "16の2", "--json"}, 0, []string{`"command": "article"`, `"ref": "main"`, "基本指針"}, nil},
+		{[]string{"article", "個人情報保護法", "19"}, 3, []string{"ARTICLE_NOT_FOUND", "第十八条から第二十条まで"}, nil},
+		{[]string{"article", "個人情報保護法", "附則1", "--suppl", "令和2年法律第44号"}, 0, []string{"政令で定める日から施行する"}, nil},
+		{[]string{"article", "個人情報保護法", "16", "--max-chars", "10", "--json"}, 0, []string{`"truncated": true`}, nil},
+		{[]string{"article", "刑法", "199"}, 0, []string{"刑法（明治四十年法律第四十五号）", "人を殺した者"}, nil},
+		{[]string{"article", "個人情報", "1"}, 4, []string{"AMBIGUOUS_LAW", "415CO0000000507"}, []string{"この法律は"}},
+		{[]string{"article", "個人情報保護法"}, 2, []string{"INVALID_ARGUMENT", "toc"}, nil},
+		{[]string{"toc", "個人情報保護法", "--depth", "2"}, 0, []string{"第一章　総則", "附　則（令和二年"}, []string{"第十六条"}},
+		{[]string{"info", "個人情報保護法"}, 0, []string{"施行版: ", "未施行の改正: あり", "415CO0000000507"}, nil},
+		{[]string{"info", "存在しない法律名"}, 3, []string{"LAW_NOT_FOUND"}, nil},
+		{[]string{"doctor"}, 0, []string{"index:          fresh"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			cmd := exec.Command(bin, tt.args...)
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			code := 0
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				code = ee.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if code != tt.code {
+				t.Fatalf("exit %d; want %d\n%s", code, tt.code, out)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(string(out), w) {
+					t.Errorf("output lacks %q:\n%s", w, out)
+				}
+			}
+			for _, w := range tt.not {
+				if strings.Contains(string(out), w) {
+					t.Errorf("output contains %q:\n%s", w, out)
+				}
+			}
+			if reSHA.Match(out) {
+				t.Errorf("output contains a commit id:\n%s", out)
+			}
+		})
 	}
 
-	out, code := run("doctor", "--repo", up.Dir)
-	if code != 0 || !strings.Contains(out, "main 施行日:  2022-04-01") || !strings.Contains(out, "laws:         4") {
-		t.Fatalf("doctor exit %d:\n%s", code, out)
-	}
-	missing := filepath.Join(t.TempDir(), "none")
-	out, code = run("doctor", "--repo", missing, "--json")
-	if code != 5 || !strings.Contains(out, `"found": false`) {
-		t.Fatalf("doctor (missing) exit %d:\n%s", code, out)
-	}
-	if _, err := os.Stat(missing); err == nil {
-		t.Fatal("doctor must not create the repository")
-	}
-	if out, code = run("bogus"); code != 2 {
-		t.Fatalf("bogus exit %d:\n%s", code, out)
+	missing := exec.Command(bin, "search", "x")
+	missing.Env = append(testutil.GitEnv(""), "HOURITSU_REPO="+filepath.Join(t.TempDir(), "none"), "HOURITSU_INDEX="+index)
+	out, err := missing.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 5 || !strings.Contains(string(out), "REPO_NOT_FOUND") {
+		t.Fatalf("missing repo: %v\n%s", err, out)
 	}
 }
