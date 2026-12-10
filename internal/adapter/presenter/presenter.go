@@ -98,7 +98,7 @@ func (p Presenter) Error(w io.Writer, command string, err error) int {
 				_, _ = fmt.Fprintf(w, "  %s  %s  %s\n", c.ID, c.Title, c.LawNum)
 			}
 			if amb.Total > len(amb.Candidates) {
-				_, _ = fmt.Fprintf(w, "  …ほか %d 件\n", amb.Total-len(amb.Candidates))
+				_, _ = fmt.Fprintf(w, "  …ほか %d 件（全件は houritsu search <語> --limit %d）\n", amb.Total-len(amb.Candidates), amb.Total)
 			}
 			_, _ = fmt.Fprintln(w, "hint: 候補の法令ID（または正式名称）を指定して再実行する")
 		}

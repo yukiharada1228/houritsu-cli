@@ -138,7 +138,7 @@ func (p Presenter) Info(w io.Writer, r usecase.InfoResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s（%s）\n", m.Title, m.LawNum)
 	fmt.Fprintf(&b, "law_id:   %s\n", m.ID)
-	fmt.Fprintf(&b, "種別:     %s  分類: %s\n", m.Type().Label(), m.Category)
+	fmt.Fprintf(&b, "種別:     %s  e-Gov分野: %s\n", m.Type().Label(), m.Category)
 	if len(m.Abbrevs) > 0 {
 		fmt.Fprintf(&b, "略称:     %s\n", strings.Join(m.Abbrevs, "、"))
 	}

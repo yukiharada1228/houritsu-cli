@@ -399,7 +399,7 @@ description: 日本の法令（法律・政令・府省令・規則）の条文�
 | `houritsu article 個人情報保護法 16` | 「第十六条（定義）」で始まり、「第十七条」を含まない |
 | `houritsu article 415AC0000000114 16の2` | 第十六条の二（助成業務の実施に関する基本指針） |
 | `houritsu article 刑法 199` | 刑法（明治四十年法律第四十五号）に確定し、殺人の条文を返す |
-| `houritsu article 個人情報保護法 附則7 --suppl 令和6年` | 令和六年改正附則の第七条 |
+| `houritsu article 個人情報保護法 附則7 --suppl 令和3年` | 令和三年改正附則の第七条（令和6年附則は第一条のみ収録のため現データでは令和3年で確認） |
 | `houritsu toc 個人情報保護法 --depth 2` | 章のみ列挙 |
 | `houritsu history 個人情報保護法 --article 16` | 項目すべてに施行日と改正法令番号、SHA なし |
 | `houritsu diff 個人情報保護法 --article 16 --from 2020-01-01` | 文字単位差分 |

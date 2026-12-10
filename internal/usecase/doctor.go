@@ -67,10 +67,10 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 		return r, &domain.RepoNotFoundError{Path: st.Path}
 	}
 	if st.Shallow {
-		r.Notes = append(r.Notes, "shallow clone のため履歴系コマンド（history/diff/--at）は古い版を参照できない")
+		r.Notes = append(r.Notes, "shallow clone のため過去の版を参照できない（履歴系機能は将来のマイルストーンで追加予定。現行版の参照には影響しない）")
 	}
 	if !st.UpcomingPresent {
-		r.Notes = append(r.Notes, "origin/upcoming がないため --upcoming は使えない。`houritsu sync` で取得する")
+		r.Notes = append(r.Notes, "origin/upcoming がないため info の「未施行の改正」が「不明」になる。`houritsu sync` で取得できる（現行版の参照には影響しない）")
 	}
 	if d.Index != nil {
 		stamp, err := d.Index.Stamp(ctx)

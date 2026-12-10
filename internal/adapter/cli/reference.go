@@ -102,7 +102,8 @@ func referenceCommands(d Deps, opts *Options, stdout io.Writer, fail func(string
 		Use:   "toc <LAW>",
 		Short: "見出しツリー（編・章・節・款・目・条・附則・別表）を本文なしで表示する",
 		Long: "見出しツリーを本文なしで表示する。--depth N は見出しの '#' の数が N 以下のものだけを残す\n" +
-			"（題名が 1、多くの法令で章が 2）。附則は見出しだけを列挙する。",
+			"（題名が 1、編または章が 2、節が 3 …）。条は所属する見出しの一段下に出るため、節の中の条は\n" +
+			"--depth 4 以上で出る。--depth 2 でも附則・別表の見出しは表示される。0（既定）はすべて表示。",
 		Example: "  houritsu toc 個人情報保護法 --depth 2\n  houritsu toc 刑法",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
