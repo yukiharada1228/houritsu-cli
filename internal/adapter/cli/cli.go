@@ -48,6 +48,8 @@ type Deps struct {
 	Amendment func(o Options) *usecase.FindAmendment
 	Grep      func(o Options) *usecase.GrepText
 	Presenter func(o Options) Presenter
+	// Version is shown by --version (set at build time; empty hides the flag).
+	Version string
 }
 
 // Run executes the CLI and returns the exit code.
@@ -65,6 +67,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.Version = d.Version
 	root.PersistentFlags().StringVar(&opts.Repo, "repo", "", "data repository path (default: $HOURITSU_REPO or ${XDG_DATA_HOME:-~/.local/share}/houritsu/repo)")
 	root.PersistentFlags().BoolVar(&opts.JSON, "json", false, "machine-readable JSON output")
 

@@ -15,6 +15,9 @@ import (
 	"github.com/yukiharada1228/houritsu-cli/internal/usecase"
 )
 
+// version is set by GoReleaser (-ldflags "-X main.version=...").
+var version = "dev"
+
 type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
@@ -49,11 +52,12 @@ func resolver(o cli.Options) *usecase.LawResolver {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	deps := cli.Deps{
-		Doctor: func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o), Index: index(o)} },
-		Sync:   func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
-		Search: func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
-		Info:   func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
-		TOC:    func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
+		Version: version,
+		Doctor:  func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o), Index: index(o)} },
+		Sync:    func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
+		Search:  func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
+		Info:    func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
+		TOC:     func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
 		Article: func(o cli.Options) *usecase.GetArticle {
 			return &usecase.GetArticle{Resolver: resolver(o), Laws: laws(o)}
 		},
