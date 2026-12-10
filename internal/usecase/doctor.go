@@ -77,7 +77,7 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 		r.Notes = append(r.Notes, ".git/index.lock がある（git が実行中か、途中で止まった）。止まったものなら `houritsu sync` が 10 分以上古いロックを取り除いて修復する")
 	}
 	if st.PartialClone {
-		r.Notes = append(r.Notes, "partial clone のため、過去の版の本文は初回参照時に取得する（初回の history・diff・amendment・--at は 10 秒以上かかることがある。2 回目以降は速い）。完全な clone が要るなら `houritsu sync --full --repo <新しいパス>` で取得し直す")
+		r.Notes = append(r.Notes, "partial clone のため、過去の版の本文は初回参照時に取得する（初回の history・diff・amendment・--at は数秒かかることがある。2 回目以降は速い）。完全な clone が要るなら `houritsu sync --full --repo <新しいパス>` で取得し直す")
 	}
 	if st.Shallow {
 		r.Notes = append(r.Notes, "shallow clone のため過去の版を参照できない（history・diff・amendment・--at は境界コミット以降しか扱えない。現行版の参照には影響しない。houritsu sync で完全な履歴を取得できる）")

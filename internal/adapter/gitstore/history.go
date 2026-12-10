@@ -66,6 +66,7 @@ func (l *Laws) Amendments(ctx context.Context, id domain.LawID, q usecase.Histor
 	if specs == nil {
 		return nil, nil
 	}
+	l.Store.prefetchLogBlobs(ctx, append([]string{rev, "--"}, specs...)...)
 	args := append([]string{"log", "--raw", "--numstat", "--no-renames", logFormat, rev, "--"}, specs...)
 	out, err := l.Store.git(ctx, args...)
 	if err != nil {
@@ -105,6 +106,8 @@ func (l *Laws) ByAmendmentLaw(ctx context.Context, amendmentID domain.LawID, inc
 	if err != nil {
 		return nil, err
 	}
+	grep := "--grep=^Amendment-Law-Id: " + string(amendmentID) + "$"
+	l.Store.prefetchLogBlobs(ctx, grep, rev, "--")
 	out, err := l.Store.git(ctx, "log", "--raw", "--numstat", "--no-renames", logFormat,
 		"--grep=^Amendment-Law-Id: "+string(amendmentID)+"$", rev, "--")
 	if err != nil {
