@@ -112,7 +112,10 @@ type RepoStatus struct {
 	MainEnforced    domain.Enforced
 	UpcomingPresent bool
 	LawCount        int
-	Stamp           string
+	// MissingFiles counts tracked files absent from the work tree (an
+	// interrupted clone or checkout). `houritsu sync` restores them.
+	MissingFiles int
+	Stamp        string
 }
 
 // SyncOptions controls RepoSyncer.Sync.

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -172,4 +174,111 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// slowGit writes a git wrapper that sleeps before clone, standing in for a
+// large upstream whose clone takes longer than the per-command read timeout.
+func slowGit(t *testing.T, delay string) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not found")
+	}
+	p := filepath.Join(t.TempDir(), "git")
+	script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = clone ]; then sleep " + delay + "; fi; done\nexec \"" + real + "\" \"$@\"\n"
+	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSyncSlowCloneDoesNotUseReadTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell wrapper")
+	}
+	up := testutil.NewFakeRepo(t)
+	s := newStore(filepath.Join(t.TempDir(), "repo"))
+	s.Upstream = up.URL()
+	s.Git = slowGit(t, "2")
+	s.Timeout = 500 * time.Millisecond // reads; clone must not be bound by it
+	st, err := s.Sync(context.Background(), usecase.SyncOptions{})
+	if err != nil {
+		t.Fatalf("slow clone failed: %v", err)
+	}
+	if !st.Found || st.MissingFiles != 0 || st.LawCount != 4 {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestSyncCloneTimeoutLeavesNoRepo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell wrapper")
+	}
+	up := testutil.NewFakeRepo(t)
+	dst := filepath.Join(t.TempDir(), "repo")
+	s := newStore(dst)
+	s.Upstream = up.URL()
+	s.Git = slowGit(t, "5")
+	s.SyncTimeout = 300 * time.Millisecond
+	if _, err := s.Sync(context.Background(), usecase.SyncOptions{}); err == nil {
+		t.Fatal("expected timeout")
+	}
+	for _, p := range []string{dst, dst + cloneSuffix} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s left behind after a failed clone (err=%v)", p, err)
+		}
+	}
+	// The next sync (now fast) succeeds.
+	s.Git = ""
+	st, err := s.Sync(context.Background(), usecase.SyncOptions{})
+	if err != nil || !st.Found || st.LawCount != 4 {
+		t.Fatalf("retry: %+v, %v", st, err)
+	}
+}
+
+func TestSyncDiscardsLeftoverTempClone(t *testing.T) {
+	up := testutil.NewFakeRepo(t)
+	dst := filepath.Join(t.TempDir(), "repo")
+	// An earlier run was killed mid-clone.
+	if err := os.MkdirAll(filepath.Join(dst+cloneSuffix, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := newStore(dst)
+	s.Upstream = up.URL()
+	st, err := s.Sync(context.Background(), usecase.SyncOptions{})
+	if err != nil || !st.Found {
+		t.Fatalf("sync: %+v, %v", st, err)
+	}
+	if _, err := os.Stat(dst + cloneSuffix); !os.IsNotExist(err) {
+		t.Fatal("leftover temp clone not removed")
+	}
+}
+
+func TestSyncRepairsInterruptedCheckout(t *testing.T) {
+	ctx := context.Background()
+	up := testutil.NewFakeRepo(t)
+	dst := filepath.Join(t.TempDir(), "repo")
+	s := newStore(dst)
+	s.Upstream = up.URL()
+	if _, err := s.Sync(ctx, usecase.SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a checkout that stopped half way (state reported in #31).
+	if err := os.RemoveAll(filepath.Join(dst, "laws")); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Status(ctx)
+	if err != nil || st.MissingFiles == 0 {
+		t.Fatalf("missing files not detected: %+v, %v", st, err)
+	}
+	st, err = s.Sync(ctx, usecase.SyncOptions{})
+	if err != nil {
+		t.Fatalf("sync did not repair: %v", err)
+	}
+	if st.MissingFiles != 0 {
+		t.Fatalf("still missing %d files", st.MissingFiles)
+	}
+	if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(testutil.PathPenalCode))); err != nil {
+		t.Fatal(err)
+	}
 }

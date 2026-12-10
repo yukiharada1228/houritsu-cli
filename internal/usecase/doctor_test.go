@@ -16,6 +16,10 @@ func TestDoctor(t *testing.T) {
 		MainEnforced: domain.ParseEnforced("2026-12-03"), UpcomingPresent: true, LawCount: 9011, Stamp: "s1"}
 	shallow := healthy
 	shallow.Shallow, shallow.UpcomingPresent = true, false
+	partial := healthy
+	partial.PartialClone = true
+	incomplete := healthy
+	incomplete.MissingFiles = 120
 	tests := []struct {
 		name      string
 		st        usecase.RepoStatus
@@ -32,6 +36,8 @@ func TestDoctor(t *testing.T) {
 		{"stale index", healthy, nil, &testutil.FakeLawIndex{StampVal: "old"}, nil, usecase.IndexStale, true, 0, 1},
 		{"missing index", healthy, nil, &testutil.FakeLawIndex{}, nil, usecase.IndexMissing, true, 0, 1},
 		{"shallow without upcoming", shallow, nil, nil, nil, usecase.IndexUnavailable, true, 0, 2},
+		{"partial clone", partial, nil, nil, nil, usecase.IndexUnavailable, true, 0, 1},
+		{"incomplete work tree", incomplete, nil, nil, nil, usecase.IndexUnavailable, false, 1, 0},
 		{"no repo", usecase.RepoStatus{Path: "/r", GitAvailable: true}, nil, nil, domain.ErrRepoNotFound, usecase.IndexUnavailable, false, 1, 0},
 		{"no git", usecase.RepoStatus{Path: "/r"}, nil, nil, nil, usecase.IndexUnavailable, false, 1, 0},
 		{"status error", healthy, errors.New("boom"), nil, nil, usecase.IndexUnavailable, true, 1, 0},

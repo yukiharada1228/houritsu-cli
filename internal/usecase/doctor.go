@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/yukiharada1228/houritsu-cli/internal/domain"
@@ -29,13 +30,14 @@ type DoctorReport struct {
 	MainEnforced    domain.Enforced
 	UpcomingPresent bool
 	LawCount        int
+	MissingFiles    int
 	Index           IndexState
 	Problems        []string
 	Notes           []string
 }
 
 // Healthy reports whether every required component is present.
-func (r DoctorReport) Healthy() bool { return r.GitAvailable && r.RepoFound }
+func (r DoctorReport) Healthy() bool { return r.GitAvailable && r.RepoFound && r.MissingFiles == 0 }
 
 // Doctor inspects git, the data repository and the index.
 type Doctor struct {
@@ -52,7 +54,8 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 		RepoPath: st.Path, RepoFound: st.Found,
 		PartialClone: st.PartialClone, Shallow: st.Shallow, LastFetched: st.LastFetched,
 		MainEnforced: st.MainEnforced, UpcomingPresent: st.UpcomingPresent, LawCount: st.LawCount,
-		Index: IndexUnavailable,
+		MissingFiles: st.MissingFiles,
+		Index:        IndexUnavailable,
 	}
 	if err != nil {
 		r.Problems = append(r.Problems, "リポジトリの状態を読めない: "+err.Error())
@@ -65,6 +68,12 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 	if !st.Found {
 		r.Problems = append(r.Problems, "データリポジトリがない。`houritsu sync` で取得する（約 500MB）")
 		return r, &domain.RepoNotFoundError{Path: st.Path}
+	}
+	if st.MissingFiles > 0 {
+		r.Problems = append(r.Problems, fmt.Sprintf("作業ツリーが不完全（%d ファイルが欠けている。clone・checkout が途中で止まった可能性）。`houritsu sync` で修復する", st.MissingFiles))
+	}
+	if st.PartialClone {
+		r.Notes = append(r.Notes, "partial clone のため、過去の版の本文は初回参照時に取得する（初回の history・diff・--at は 10 秒以上かかることがある。2 回目以降は速い）。完全な clone が要るなら `houritsu sync --full --repo <新しいパス>` で取得し直す")
 	}
 	if st.Shallow {
 		r.Notes = append(r.Notes, "shallow clone のため過去の版を参照できない（history・diff・amendment・--at は境界コミット以降しか扱えない。現行版の参照には影響しない。houritsu sync で完全な履歴を取得できる）")
