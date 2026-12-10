@@ -229,7 +229,7 @@ func TestSyncCloneTimeoutLeavesNoRepo(t *testing.T) {
 		}
 	}
 	// The next sync (now fast) succeeds.
-	s.Git = ""
+	s.Git, s.SyncTimeout = "", 0
 	st, err := s.Sync(context.Background(), usecase.SyncOptions{})
 	if err != nil || !st.Found || st.LawCount != 4 {
 		t.Fatalf("retry: %+v, %v", st, err)
@@ -263,10 +263,12 @@ func TestSyncRepairsInterruptedCheckout(t *testing.T) {
 	if _, err := s.Sync(ctx, usecase.SyncOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate a checkout that stopped half way (state reported in #31).
+	// Simulate a checkout that stopped half way (state reported in #31):
+	// some files are gone from the work tree only, others from the index too.
 	if err := os.RemoveAll(filepath.Join(dst, "laws")); err != nil {
 		t.Fatal(err)
 	}
+	gitOut(t, dst, "rm", "-r", "-q", "--cached", "laws/act")
 	st, err := s.Status(ctx)
 	if err != nil || st.MissingFiles == 0 {
 		t.Fatalf("missing files not detected: %+v, %v", st, err)

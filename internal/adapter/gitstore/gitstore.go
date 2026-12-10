@@ -170,7 +170,9 @@ func (s *Store) Status(ctx context.Context) (usecase.RepoStatus, error) {
 	}
 	// An interrupted checkout leaves tracked files missing from the work
 	// tree. Reads use git objects, but report it so sync can repair it.
-	if del, err := s.git(ctx, "ls-files", "--deleted"); err == nil && del != "" {
+	// Compare with HEAD so that deletions recorded in the index (a checkout
+	// that stopped before writing the index fully) are counted too.
+	if del, err := s.git(ctx, "diff", "--name-only", "--no-renames", "--diff-filter=D", "HEAD"); err == nil && del != "" {
 		st.MissingFiles = strings.Count(del, "\n") + 1
 	}
 	return st, nil
