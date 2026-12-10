@@ -51,8 +51,8 @@ type GrepResult struct {
 	At         domain.PointInTime
 	Articles   []GrepArticle
 	Total      int  // number of matching articles (-1 when not computed)
-	TotalLines int  // number of matching lines
-	TotalLaws  int  // number of laws with a match
+	TotalLines int  // number of matching body lines (all matching lines when Total < 0)
+	TotalLaws  int  // number of laws with a match in the body (any match when Total < 0)
 	Capped     bool // MaxGrepLines was reached: totals are lower bounds
 	Notes      []string
 }
@@ -134,7 +134,7 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 	// Parse only as many laws as needed when there are too many.
 	all := len(laws) <= MaxGrepLaws
 	res.Total = -1
-	total := 0
+	total, bodyLines, bodyLaws := 0, 0, 0
 	for start := 0; start < len(laws); {
 		end := len(laws)
 		if !all {
@@ -150,7 +150,12 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 		}
 		groups := make([][]GrepArticle, len(docs))
 		for i, doc := range docs {
-			groups[i] = groupArticles(doc, laws[start+i].hits, patterns, re)
+			var n int
+			groups[i], n = groupArticles(doc, laws[start+i].hits, patterns, re)
+			bodyLines += n
+			if n > 0 {
+				bodyLaws++
+			}
 		}
 		// Within a batch, stronger law types (憲法 > 法律 > ...) come first.
 		order := make([]int, len(docs))
@@ -174,7 +179,9 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 		}
 	}
 	if all {
-		res.Total = total
+		// Lines in the frontmatter (title, abbrev, ...) are not counted:
+		// laws are found by name with `search`.
+		res.Total, res.TotalLines, res.TotalLaws = total, bodyLines, bodyLaws
 	}
 
 	switch {
@@ -193,24 +200,27 @@ func (g *GrepText) Run(ctx context.Context, in GrepInput) (GrepResult, error) {
 	return res, nil
 }
 
-// groupArticles maps the lines of one law to the articles containing them.
-func groupArticles(doc domain.LawDocument, hits []GrepHit, patterns []string, re *regexp.Regexp) []GrepArticle {
+// groupArticles maps the lines of one law to the articles containing them
+// and returns the number of body lines. Lines outside the body (the
+// frontmatter) are dropped.
+func groupArticles(doc domain.LawDocument, hits []GrepHit, patterns []string, re *regexp.Regexp) ([]GrepArticle, int) {
 	s := domain.ParseStructure(doc.Body)
 	var out []GrepArticle
+	lines := 0
 	idx := map[int]int{} // node line -> index in out
 	seen := map[string]int{}
 	for _, h := range hits {
 		nth := seen[h.Text]
 		seen[h.Text]++
+		line := domain.LineOfOccurrence(doc.Body, h.Text, nth)
+		if line == 0 {
+			continue // frontmatter
+		}
+		lines++
 		key, a := 0, GrepArticle{Law: doc.Meta}
-		if line := domain.LineOfOccurrence(doc.Body, h.Text, nth); line > 0 {
-			if n, ok := s.NodeAtLine(line); ok {
-				key = n.Line
-				a.Kind, a.Heading, a.Suppl = n.Kind, n.Heading, n.Suppl
-			}
-		} else {
-			key = -1 // frontmatter (e.g. the title field)
-			a.Kind, a.Heading = domain.KindOther, "（メタデータ）"
+		if n, ok := s.NodeAtLine(line); ok {
+			key = n.Line
+			a.Kind, a.Heading, a.Suppl = n.Kind, n.Heading, n.Suppl
 		}
 		i, ok := idx[key]
 		if !ok {
@@ -223,7 +233,7 @@ func groupArticles(doc domain.LawDocument, hits []GrepHit, patterns []string, re
 			out[i].Snippets = append(out[i].Snippets, snippet(h.Text, patterns, re))
 		}
 	}
-	return out
+	return out, lines
 }
 
 func snippet(line string, patterns []string, re *regexp.Regexp) string {
