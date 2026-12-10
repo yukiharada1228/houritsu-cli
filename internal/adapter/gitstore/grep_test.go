@@ -58,6 +58,10 @@ func TestGrep(t *testing.T) {
 	if _, err := newLaws(t.TempDir()).Grep(ctx, usecase.GrepQuery{Pattern: "x"}); domain.CodeOf(err) != domain.CodeRepoNotFound {
 		t.Fatalf("missing repo: %v", err)
 	}
+	at1940, _ := domain.At("1940-01-01")
+	if _, err := l.Grep(ctx, usecase.GrepQuery{Pattern: "天皇", At: at1940}); domain.CodeOf(err) != domain.CodeNotInForceAt {
+		t.Fatalf("before any version: %v", err)
+	}
 	if _, err := l.Grep(ctx, usecase.GrepQuery{Pattern: "(", Regex: true}); err == nil {
 		t.Fatal("invalid regex: want error")
 	}

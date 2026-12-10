@@ -29,7 +29,13 @@ func (l *Laws) Grep(ctx context.Context, q usecase.GrepQuery) ([]usecase.GrepHit
 		return nil, err
 	}
 	if rev == "" {
-		return nil, nil // nothing was in force yet
+		// No commit on or before the date: say so rather than reporting
+		// "no match" (on a shallow clone the history is cut off).
+		e := &domain.NotInForceAtError{ID: "the data", Point: q.At, Note: domain.CoverageNote}
+		if len(l.shallowCommits(ctx)) > 0 {
+			e.Note += "。データリポジトリが浅いクローン（shallow）のため古い版を取得していない（houritsu sync で完全な履歴を取得できる）"
+		}
+		return nil, e
 	}
 	commit, err := l.Store.git(ctx, "rev-parse", "--verify", "-q", rev+"^{commit}")
 	if err != nil {
