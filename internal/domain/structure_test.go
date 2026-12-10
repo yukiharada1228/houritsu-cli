@@ -374,3 +374,24 @@ func FuzzParseStructure(f *testing.F) {
 		}
 	})
 }
+
+func TestHeadingChangeNote(t *testing.T) {
+	older := ParseStructure("#### 第二条（定義）\n\n旧定義\n\n#### 第十六条（利用目的による制限）\n\n旧\n")
+	newer := ParseStructure("#### 第十六条（定義）\n\n新\n\n#### 第十八条（利用目的による制限）\n\n新\n")
+	ref, _ := ParseArticleRef("16")
+	n := HeadingChangeNote(ref, "利用目的による制限", "定義", older, newer)
+	for _, want := range []string{"見出しが変わっている", "条番号の移動の可能性", "新しい版では第十八条", "古い版では第二条"} {
+		if !strings.Contains(n, want) {
+			t.Errorf("note %q lacks %q", n, want)
+		}
+	}
+	if n := HeadingChangeNote(ref, "定義", "定義", older, newer); n != "" {
+		t.Errorf("same caption: %q", n)
+	}
+	if n := HeadingChangeNote(ref, "", "定義", older, newer); n != "" {
+		t.Errorf("missing caption: %q", n)
+	}
+	if n := HeadingChangeNote(ref, "利用目的による制限", "定義", nil, nil); !strings.Contains(n, "移動の可能性") || strings.Contains(n, "候補") {
+		t.Errorf("no structures: %q", n)
+	}
+}

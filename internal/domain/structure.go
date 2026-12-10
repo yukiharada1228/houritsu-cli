@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -517,4 +518,51 @@ func SelectParagraph(text string, para, item int) (string, bool) {
 		sel = sel[is:ie]
 	}
 	return head + "\n\n" + strings.Trim(strings.Join(sel, "\n"), "\n"), true
+}
+
+// ArticlesWithCaption returns the 本則 articles whose 見出し (caption) is
+// caption, in document order. Used to suggest where a renumbered article
+// went; it is a hint, not a tracking of the move.
+func (s *Structure) ArticlesWithCaption(caption string) []ArticleRef {
+	if caption == "" {
+		return nil
+	}
+	var out []ArticleRef
+	for _, n := range s.Nodes {
+		if n.Kind == KindArticle && !n.InSuppl() && n.Caption == caption {
+			out = append(out, n.Ref)
+		}
+	}
+	return out
+}
+
+// HeadingChangeNote describes an article whose caption differs between two
+// versions, which usually means the number now names a different article
+// (繰り下げ). older/newer are the two versions' structures; either may be
+// nil. It returns "" when the captions are equal or one is missing.
+func HeadingChangeNote(ref ArticleRef, oldCaption, newCaption string, older, newer *Structure) string {
+	if oldCaption == "" || newCaption == "" || oldCaption == newCaption {
+		return ""
+	}
+	label := ref.String()
+	note := fmt.Sprintf("見出しが変わっている（旧 %s（%s）→ 新 %s（%s））。条番号の移動の可能性がある", label, oldCaption, label, newCaption)
+	var hints []string
+	if newer != nil {
+		for _, r := range newer.ArticlesWithCaption(oldCaption) {
+			if !r.SameArticle(ref) {
+				hints = append(hints, fmt.Sprintf("旧%s（%s）は新しい版では%s", label, oldCaption, r.String()))
+			}
+		}
+	}
+	if older != nil {
+		for _, r := range older.ArticlesWithCaption(newCaption) {
+			if !r.SameArticle(ref) {
+				hints = append(hints, fmt.Sprintf("新%s（%s）は古い版では%s", label, newCaption, r.String()))
+			}
+		}
+	}
+	if len(hints) > 0 {
+		note += "。候補（見出しの一致による推定）: " + strings.Join(hints, "、")
+	}
+	return note
 }

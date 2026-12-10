@@ -231,3 +231,44 @@ func TestHistoryCutoff(t *testing.T) {
 		t.Fatalf("amendment = %+v, %v", a, err)
 	}
 }
+
+// TestRenumberedHeadingNote: the amendment c2→c3 here moves 第十六条（目的外利用）
+// to 第十八条 and puts a new 第十六条（定義） in its place (#32).
+func TestRenumberedHeadingNote(t *testing.T) {
+	e, _ := timeEnv()
+	e.repo.ByRef = map[string]domain.LawDocument{
+		"o": {Meta: privacy, Body: "#### 第十六条（利用目的による制限）\n\n旧。\n"},
+		"n": {Meta: privacy, Body: "#### 第十六条（定義）\n\n新。\n\n#### 第十八条（利用目的による制限）\n\n旧。\n"},
+	}
+	e.repo.Docs[privacy.ID]["at:2018-01-01"] = e.repo.ByRef["o"]
+	e.repo.Docs[privacy.ID]["main"] = e.repo.ByRef["n"]
+	h := &testutil.FakeHistoryReader{ByLaw: map[domain.LawID][]domain.Amendment{privacy.ID: {
+		amend("n", "2022-04-01", "令和三年法律第三十七号", "503AC0000000037", false),
+		amend("o", "2017-05-30", "平成二十七年法律第六十五号", "427AC0000000065", false),
+	}}}
+	ctx := context.Background()
+
+	d := &usecase.DiffVersions{Resolver: e.res, Laws: e.repo, History: h}
+	r, err := d.Run(ctx, usecase.DiffInput{Law: "個人情報保護法", Article: "16", From: "2018-01-01", Context: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Join(r.Notes, "\n")
+	if !r.HeadingChanged || !strings.Contains(notes, "条番号の移動の可能性") || !strings.Contains(notes, "新しい版では第十八条") {
+		t.Fatalf("diff notes = %q", notes)
+	}
+	// With --to-article the user already paired the articles: no note.
+	r, err = d.Run(ctx, usecase.DiffInput{Law: "個人情報保護法", Article: "16", ToArticle: "18", From: "2018-01-01", Context: 1})
+	if err != nil || r.HeadingChanged {
+		t.Fatalf("to-article: %+v %v", r, err)
+	}
+
+	g := &usecase.GetHistory{Resolver: e.res, Laws: e.repo, History: h}
+	hr, err := g.Run(ctx, usecase.HistoryInput{Law: "個人情報保護法", Article: "16"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hr.Entries) != 2 || !strings.Contains(hr.Entries[0].Note, "新しい版では第十八条") || hr.Entries[1].Note != "" {
+		t.Fatalf("history entries = %+v", hr.Entries)
+	}
+}

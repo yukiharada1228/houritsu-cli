@@ -36,6 +36,9 @@ type HistoryInput struct {
 type HistoryEntry struct {
 	domain.Amendment
 	Change ArticleChange // set only with --article
+	// Note is set when the article's 見出し changed in this amendment
+	// (likely renumbering; see domain.HeadingChangeNote).
+	Note string
 }
 
 // HistoryResult is the output DTO of GetHistory.
@@ -159,17 +162,23 @@ func (g *GetHistory) articleHistory(ctx context.Context, id domain.LawID, ref do
 	}
 	// text[i] is the article in the version after all[i]; ok[i] whether it exists.
 	text := make([]string, len(all))
+	caption := make([]string, len(all))
+	structs := make([]*domain.Structure, len(all))
 	ok := make([]bool, len(all))
 	d := 0
 	for i, a := range all {
 		if a.Removed {
 			continue
 		}
-		art, err := domain.ParseStructure(docs[d].Body).FindArticle(ref, in.Suppl)
+		structs[i] = domain.ParseStructure(docs[d].Body)
+		art, err := structs[i].FindArticle(ref, in.Suppl)
 		d++
 		switch {
 		case err == nil:
 			text[i], ok[i] = art.Text, true
+			if art.Suppl == "" {
+				caption[i] = art.Caption
+			}
 		case errors.Is(err, domain.ErrArticleNotFound):
 		default:
 			return nil, err
@@ -194,7 +203,11 @@ func (g *GetHistory) articleHistory(ctx context.Context, id domain.LawID, ref do
 		if ch == "" || !inDateRange(a.Enforced, in.Since, in.Until) {
 			continue
 		}
-		out = append(out, HistoryEntry{Amendment: a, Change: ch})
+		e := HistoryEntry{Amendment: a, Change: ch}
+		if ch == ArticleChanged {
+			e.Note = domain.HeadingChangeNote(ref, caption[older], caption[i], structs[older], structs[i])
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }

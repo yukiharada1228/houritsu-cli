@@ -31,6 +31,7 @@ type DoctorReport struct {
 	UpcomingPresent bool
 	LawCount        int
 	MissingFiles    int
+	IndexLocked     bool
 	Index           IndexState
 	Problems        []string
 	Notes           []string
@@ -54,8 +55,8 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 		RepoPath: st.Path, RepoFound: st.Found,
 		PartialClone: st.PartialClone, Shallow: st.Shallow, LastFetched: st.LastFetched,
 		MainEnforced: st.MainEnforced, UpcomingPresent: st.UpcomingPresent, LawCount: st.LawCount,
-		MissingFiles: st.MissingFiles,
-		Index:        IndexUnavailable,
+		MissingFiles: st.MissingFiles, IndexLocked: st.IndexLocked,
+		Index: IndexUnavailable,
 	}
 	if err != nil {
 		r.Problems = append(r.Problems, "リポジトリの状態を読めない: "+err.Error())
@@ -71,6 +72,9 @@ func (d *Doctor) Run(ctx context.Context) (DoctorReport, error) {
 	}
 	if st.MissingFiles > 0 {
 		r.Problems = append(r.Problems, fmt.Sprintf("作業ツリーが不完全（%d ファイルが欠けている。clone・checkout が途中で止まった可能性）。`houritsu sync` で修復する", st.MissingFiles))
+	}
+	if st.IndexLocked {
+		r.Notes = append(r.Notes, ".git/index.lock がある（git が実行中か、途中で止まった）。止まったものなら `houritsu sync` が 10 分以上古いロックを取り除いて修復する")
 	}
 	if st.PartialClone {
 		r.Notes = append(r.Notes, "partial clone のため、過去の版の本文は初回参照時に取得する（初回の history・diff・--at は 10 秒以上かかることがある。2 回目以降は速い）。完全な clone が要るなら `houritsu sync --full --repo <新しいパス>` で取得し直す")

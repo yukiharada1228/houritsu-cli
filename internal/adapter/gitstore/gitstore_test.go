@@ -269,8 +269,20 @@ func TestSyncRepairsInterruptedCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitOut(t, dst, "rm", "-r", "-q", "--cached", "laws/act")
+	// The killed git also left its lock behind.
+	lock := filepath.Join(dst, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Sync(ctx, usecase.SyncOptions{}); err == nil || !strings.Contains(err.Error(), "index.lock") {
+		t.Fatalf("fresh lock: err = %v", err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
 	st, err := s.Status(ctx)
-	if err != nil || st.MissingFiles == 0 {
+	if err != nil || st.MissingFiles == 0 || !st.IndexLocked {
 		t.Fatalf("missing files not detected: %+v, %v", st, err)
 	}
 	st, err = s.Sync(ctx, usecase.SyncOptions{})

@@ -26,6 +26,7 @@
         "upcoming": false
       }
     },
+    "heading_changed": false,
     "hunks": [
       {
         "new_lines": 2,

@@ -172,6 +172,9 @@ func (s *Store) Status(ctx context.Context) (usecase.RepoStatus, error) {
 	// tree. Reads use git objects, but report it so sync can repair it.
 	// Compare with HEAD so that deletions recorded in the index (a checkout
 	// that stopped before writing the index fully) are counted too.
+	if lock, _ := s.indexLock(ctx); lock != "" {
+		st.IndexLocked = true
+	}
 	if del, err := s.git(ctx, "diff", "--name-only", "--no-renames", "--diff-filter=D", "HEAD"); err == nil && del != "" {
 		st.MissingFiles = strings.Count(del, "\n") + 1
 	}
@@ -249,7 +252,33 @@ func (s *Store) clone(ctx context.Context, opt usecase.SyncOptions) error {
 	return nil
 }
 
+// staleLockAge is how old .git/index.lock must be before sync treats it
+// as left behind by a killed git (an interrupted clone or checkout).
+const staleLockAge = 10 * time.Minute
+
+// indexLock returns the path and age of .git/index.lock, or "" if absent.
+func (s *Store) indexLock(ctx context.Context) (string, time.Duration) {
+	gd, err := s.git(ctx, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", 0
+	}
+	p := filepath.Join(gd, "index.lock")
+	fi, err := os.Stat(p)
+	if err != nil {
+		return "", 0
+	}
+	return p, time.Since(fi.ModTime())
+}
+
 func (s *Store) update(ctx context.Context) error {
+	if lock, age := s.indexLock(ctx); lock != "" {
+		if age < staleLockAge {
+			return fmt.Errorf("%s exists: another git process may be running in the data repository; retry later, or remove the file if no git process is running", lock)
+		}
+		if err := os.Remove(lock); err != nil {
+			return err
+		}
+	}
 	// Only missing files (an interrupted checkout) are repaired by the
 	// hard reset below; real modifications are never discarded.
 	dirty, err := s.git(ctx, "diff", "--name-only", "--diff-filter=d", "HEAD")
