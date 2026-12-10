@@ -130,6 +130,12 @@ func (g *GetHistory) Run(ctx context.Context, in HistoryInput) (HistoryResult, e
 			break
 		}
 	}
+	for _, e := range entries {
+		if e.Cutoff {
+			res.Notes = append(res.Notes, domain.CutoffNote)
+			break
+		}
+	}
 	res.Notes = append(res.Notes, domain.CoverageHistoryNote)
 	return res, nil
 }
@@ -174,7 +180,7 @@ func (g *GetHistory) articleHistory(ctx context.Context, id domain.LawID, ref do
 		var ch ArticleChange
 		older := i + 1
 		switch {
-		case older == len(all):
+		case older == len(all) || a.Cutoff:
 			if ok[i] {
 				ch = ArticleFirst
 			}

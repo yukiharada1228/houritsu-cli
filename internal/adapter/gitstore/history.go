@@ -3,7 +3,9 @@ package gitstore
 import (
 	"context"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -69,8 +71,10 @@ func (l *Laws) Amendments(ctx context.Context, id domain.LawID, q usecase.Histor
 	if err != nil {
 		return nil, err
 	}
+	cut := l.shallowCommits(ctx)
 	var res []domain.Amendment
 	for _, a := range parseLog(out, upcoming) {
+		a.Cutoff = cut[commitOf(a.Ref)]
 		if !inRange(a.Enforced, q.Since, q.Until) {
 			continue
 		}
@@ -106,7 +110,38 @@ func (l *Laws) ByAmendmentLaw(ctx context.Context, amendmentID domain.LawID, inc
 	if err != nil {
 		return nil, err
 	}
-	return parseLog(out, upcoming), nil
+	res := parseLog(out, upcoming)
+	cut := l.shallowCommits(ctx)
+	for i := range res {
+		res[i].Cutoff = cut[commitOf(res[i].Ref)]
+	}
+	return res, nil
+}
+
+func commitOf(r domain.VersionRef) string {
+	c, _, _ := strings.Cut(r.Internal(), ":")
+	return c
+}
+
+// shallowCommits returns the boundary commits of a shallow clone (empty
+// for a full or partial clone).
+func (l *Laws) shallowCommits(ctx context.Context) map[string]bool {
+	set := map[string]bool{}
+	p, err := l.Store.git(ctx, "rev-parse", "--git-path", "shallow")
+	if err != nil {
+		return set
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(l.Store.Path, p)
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return set
+	}
+	for _, c := range strings.Fields(string(data)) {
+		set[c] = true
+	}
+	return set
 }
 
 // AmendmentLawID implements usecase.HistoryReader.

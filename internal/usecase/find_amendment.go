@@ -70,9 +70,16 @@ func (f *FindAmendment) Run(ctx context.Context, in AmendmentInput) (AmendmentRe
 	if len(as) == 0 {
 		return res, f.notFound(ctx, in, id, "")
 	}
+	cutoff := false
 	for _, a := range as {
 		e := AmendmentEntry{Amendment: a}
-		for _, lid := range a.ChangedLawIDs {
+		ids := a.ChangedLawIDs
+		if a.Cutoff {
+			// The boundary commit of a shallow clone "adds" every file; only
+			// the 変更された法令 list of the commit message is meaningful.
+			ids, cutoff = nil, true
+		}
+		for _, lid := range ids {
 			ms, err := f.Resolver.Index.Lookup(ctx, LookupQuery{Text: string(lid), ExactOnly: true, IncludeRepealed: true, Limit: 1})
 			if err != nil {
 				return res, err
@@ -87,6 +94,9 @@ func (f *FindAmendment) Run(ctx context.Context, in AmendmentInput) (AmendmentRe
 		if res.LawNum == "" {
 			res.LawNum, res.Title = a.Law.LawNum, a.Law.Title
 		}
+	}
+	if cutoff {
+		res.Notes = append(res.Notes, domain.CutoffNote+"。境界の項目は変更された法令をコミット本文の一覧だけで示す")
 	}
 	return res, nil
 }

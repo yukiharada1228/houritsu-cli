@@ -25,6 +25,9 @@ func amendJSON(a domain.Amendment) map[string]any {
 	if a.Removed {
 		m["removed"] = true
 	}
+	if a.Cutoff {
+		m["cutoff"] = true
+	}
 	return m
 }
 
@@ -55,6 +58,9 @@ func amendLine(a domain.Amendment) string {
 	}
 	if a.Removed {
 		s += "  [ファイル削除（廃止・失効）]"
+	}
+	if a.Cutoff {
+		s += "  [cutoff: 浅いクローンの境界]"
 	}
 	return s
 }
@@ -234,7 +240,11 @@ func (p Presenter) Amendment(w io.Writer, r usecase.AmendmentResult) error {
 		if e.Law.Promulgated != "" {
 			fmt.Fprintf(&b, "  公布 %s", e.Law.Promulgated)
 		}
-		fmt.Fprintf(&b, "  変更された法令 %d 件", len(e.Laws))
+		n := len(e.Laws)
+		if e.Cutoff {
+			n = len(e.ChangedLaws)
+		}
+		fmt.Fprintf(&b, "  変更された法令 %d 件", n)
 		if e.Upcoming {
 			b.WriteString("  [未施行]")
 		}
@@ -245,6 +255,11 @@ func (p Presenter) Amendment(w io.Writer, r usecase.AmendmentResult) error {
 				continue
 			}
 			fmt.Fprintf(&b, "  %s  %s  %s\n", l.Meta.ID, l.Meta.Title, l.Meta.LawNum)
+		}
+		if e.Cutoff {
+			for _, c := range e.ChangedLaws {
+				fmt.Fprintf(&b, "  %s\n", c)
+			}
 		}
 		billLines(&b, e.Amendment, "  ")
 	}

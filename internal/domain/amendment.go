@@ -15,7 +15,13 @@ type Amendment struct {
 	Upcoming        bool
 	LinesChanged    int  // added + deleted lines (of the law file for a law history)
 	Removed         bool // the law file was deleted by this commit (廃止・失効)
+	// Cutoff marks the oldest commit of a shallow clone: its diff is the
+	// whole file, not a real amendment of this law.
+	Cutoff bool
 }
+
+// CutoffNote explains Amendment.Cutoff.
+const CutoffNote = "データリポジトリが浅いクローン（shallow）のため履歴が途中で切れている。cutoff の項目は実際の改正ではなく、それ以前の履歴は取得されていない（houritsu sync で完全な履歴を取得できる）"
 
 // CoverageHistoryNote must accompany every amendment history (DESIGN.md 4.5).
 const CoverageHistoryNote = "履歴は e-Gov の収録範囲（主に 2015 年頃以降）に限られる。最古の項目は制定ではなく収録開始を意味しうる"

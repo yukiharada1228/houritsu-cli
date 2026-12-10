@@ -215,3 +215,19 @@ func TestFindAmendment(t *testing.T) {
 		t.Fatalf("empty: %v", err)
 	}
 }
+
+func TestHistoryCutoff(t *testing.T) {
+	e, h := timeEnv()
+	as := h.ByLaw[privacy.ID]
+	as[len(as)-1].Cutoff = true
+	h.ByAmendment["427AC0000000065"] = []domain.Amendment{as[len(as)-1]}
+	h.ByAmendment["427AC0000000065"][0].ChangedLawIDs = []domain.LawID{privacy.ID, penal.ID}
+	r, err := (&usecase.GetHistory{Resolver: e.res, Laws: e.repo, History: h}).Run(context.Background(), usecase.HistoryInput{Law: "個人情報保護法"})
+	if err != nil || !strings.Contains(strings.Join(r.Notes, "\n"), domain.CutoffNote) {
+		t.Fatalf("history notes = %v, %v", r.Notes, err)
+	}
+	a, err := (&usecase.FindAmendment{Resolver: e.res, History: h}).Run(context.Background(), usecase.AmendmentInput{Query: "427AC0000000065"})
+	if err != nil || len(a.Entries[0].Laws) != 0 || !strings.Contains(strings.Join(a.Notes, "\n"), domain.CutoffNote) {
+		t.Fatalf("amendment = %+v, %v", a, err)
+	}
+}

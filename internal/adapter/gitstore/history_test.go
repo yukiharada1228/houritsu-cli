@@ -129,3 +129,19 @@ func TestLoadAtBefore1970(t *testing.T) {
 		t.Fatalf("1940: %v", err)
 	}
 }
+
+func TestAmendmentsShallowCutoff(t *testing.T) {
+	r := testutil.NewFakeRepo(t)
+	dir := t.TempDir() + "/shallow"
+	r.Git(t, "clone", "-q", "--depth", "1", "--branch", "main", r.URL(), dir)
+	l := newLaws(dir)
+	ctx := context.Background()
+	got, err := l.Amendments(ctx, testutil.IDPrivacy, usecase.HistoryQuery{})
+	if err != nil || len(got) != 1 || !got[0].Cutoff {
+		t.Fatalf("shallow history = %+v, %v", got, err)
+	}
+	full, err := newLaws(r.Dir).Amendments(ctx, testutil.IDPrivacy, usecase.HistoryQuery{})
+	if err != nil || full[0].Cutoff {
+		t.Fatalf("full clone marked as cutoff: %+v", full)
+	}
+}
