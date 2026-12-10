@@ -88,7 +88,12 @@ func (p Presenter) Error(w io.Writer, command string, err error) int {
 		code = "ERROR"
 	}
 	if p.JSON {
-		_ = writeJSON(w, envelope{OK: false, Command: command, Notes: []string{},
+		notes := []string{}
+		var nif *domain.NotInForceAtError
+		if errors.As(err, &nif) && nif.Note != "" {
+			notes = append(notes, nif.Note)
+		}
+		_ = writeJSON(w, envelope{OK: false, Command: command, Notes: notes,
 			Error: &errPayload{Code: code, Message: err.Error(), Candidates: candidates(err)}})
 	} else {
 		_, _ = fmt.Fprintf(w, "error [%s]: %s\n", code, err)
@@ -101,6 +106,10 @@ func (p Presenter) Error(w io.Writer, command string, err error) int {
 				_, _ = fmt.Fprintf(w, "  …ほか %d 件（全件は houritsu search <語> --limit %d）\n", amb.Total-len(amb.Candidates), amb.Total)
 			}
 			_, _ = fmt.Fprintln(w, "hint: 候補の法令ID（または正式名称）を指定して再実行する")
+		}
+		var nif *domain.NotInForceAtError
+		if errors.As(err, &nif) && nif.Note != "" {
+			_, _ = fmt.Fprintf(w, "note: %s\n", nif.Note)
 		}
 		var aa *domain.AmbiguousArticleError
 		if errors.As(err, &aa) {

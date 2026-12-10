@@ -116,6 +116,7 @@ func (e *AmbiguousArticleError) Is(target error) bool { return target == ErrAmbi
 type NotInForceAtError struct {
 	ID    LawID
 	Point PointInTime
+	What  string // replaces Point in the message when set (e.g. "令和二年法律第四十四号 の直前")
 	Note  string
 }
 
@@ -123,7 +124,11 @@ type NotInForceAtError struct {
 const CoverageNote = "e-Gov の収録は主に 2015 年頃以降で、古い版がない法令もある"
 
 func (e *NotInForceAtError) Error() string {
-	return fmt.Sprintf("%s is not available at %s", e.ID, e.Point.Ref())
+	at := e.Point.Ref()
+	if e.What != "" {
+		at = e.What
+	}
+	return fmt.Sprintf("%s is not available at %s", e.ID, at)
 }
 func (e *NotInForceAtError) Code() ErrorCode      { return CodeNotInForceAt }
 func (e *NotInForceAtError) Is(target error) bool { return target == ErrNotInForceAt }

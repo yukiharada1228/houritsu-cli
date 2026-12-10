@@ -44,3 +44,16 @@ func TestAmendmentGolden(t *testing.T) {
 		Entries: []usecase.AmendmentEntry{{Amendment: amendSample, Laws: []usecase.AmendedLaw{{Meta: privacyMeta}, {Meta: domain.LawMeta{ID: "999AC0000000001"}}}}}}
 	render(t, "amendment", func(p Presenter, b *bytes.Buffer) error { return p.Amendment(b, r) })
 }
+
+func TestErrorNotInForceAtNote(t *testing.T) {
+	err := &domain.NotInForceAtError{ID: "415AC0000000057", What: "令和二年法律第四十四号 の直前", Note: domain.CoverageNote}
+	for _, js := range []bool{false, true} {
+		var b bytes.Buffer
+		if code := (Presenter{JSON: js}).Error(&b, "diff", err); code != ExitNotFound {
+			t.Fatalf("code = %d", code)
+		}
+		if !bytes.Contains(b.Bytes(), []byte(domain.CoverageNote)) || !bytes.Contains(b.Bytes(), []byte("の直前")) {
+			t.Fatalf("json=%v output lacks the note:\n%s", js, b.String())
+		}
+	}
+}

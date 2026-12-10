@@ -203,7 +203,8 @@ func (d *DiffVersions) load(ctx context.Context, id domain.LawID, e endpoint, hi
 		idx, label = oldest+1, e.amend+" の直前"
 	}
 	if idx >= len(history) || history[idx].Removed {
-		return domain.LawDocument{}, DiffSide{}, &domain.NotInForceAtError{ID: id, Note: domain.CoverageNote}
+		return domain.LawDocument{}, DiffSide{}, &domain.NotInForceAtError{ID: id, What: label,
+			Note: "改正前の版が履歴にない（その改正で収録が始まった、または履歴が途中で切れている）。" + domain.CoverageNote}
 	}
 	a := history[idx]
 	docs, err := d.Laws.LoadMany(ctx, id, []domain.VersionRef{a.Ref})

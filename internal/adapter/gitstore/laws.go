@@ -131,6 +131,9 @@ func (l *Laws) Load(ctx context.Context, id domain.LawID, at domain.PointInTime)
 		return domain.LawDocument{}, domain.Version{}, err
 	}
 	notIn := &domain.NotInForceAtError{ID: id, Point: at, Note: domain.CoverageNote}
+	if at.Kind == domain.PointAt && len(l.shallowCommits(ctx)) > 0 {
+		notIn.Note += "。データリポジトリが浅いクローン（shallow）のため古い版を取得していない可能性がある（houritsu sync で完全な履歴を取得できる）"
+	}
 	if rev == "" {
 		return domain.LawDocument{}, domain.Version{}, notIn
 	}
