@@ -17,7 +17,25 @@ var (
 	_ usecase.LawRepository = (*FakeLawRepository)(nil)
 	_ usecase.HistoryReader = (*FakeHistoryReader)(nil)
 	_ usecase.TextSearcher  = (*FakeTextSearcher)(nil)
+	_ usecase.LawCatalog    = (*FakeLawCatalog)(nil)
 )
+
+// FakeLawCatalog serves a fixed list of laws and counts ListMeta calls.
+type FakeLawCatalog struct {
+	Laws      []domain.LawMeta
+	StampVal  string
+	Err       error
+	ListCalls int
+}
+
+// Stamp implements usecase.LawCatalog.
+func (f *FakeLawCatalog) Stamp(context.Context) (string, error) { return f.StampVal, f.Err }
+
+// ListMeta implements usecase.LawCatalog.
+func (f *FakeLawCatalog) ListMeta(context.Context) ([]domain.LawMeta, error) {
+	f.ListCalls++
+	return append([]domain.LawMeta(nil), f.Laws...), f.Err
+}
 
 // FakeClock returns Times in order; the last value repeats.
 type FakeClock struct {
@@ -77,7 +95,13 @@ func (f *FakeLawIndex) Lookup(_ context.Context, q usecase.LookupQuery) ([]domai
 			continue
 		}
 		hit := 0
+		if string(m.ID) == q.Text {
+			hit = 2
+		}
 		for _, a := range m.Aliases {
+			if hit == 2 {
+				break
+			}
 			if a.Text == q.Text {
 				hit = 2
 				break
@@ -86,10 +110,10 @@ func (f *FakeLawIndex) Lookup(_ context.Context, q usecase.LookupQuery) ([]domai
 				hit = 1
 			}
 		}
-		switch hit {
-		case 2:
+		switch {
+		case hit == 2:
 			exact = append(exact, m)
-		case 1:
+		case hit == 1 && !q.ExactOnly:
 			partial = append(partial, m)
 		}
 	}
