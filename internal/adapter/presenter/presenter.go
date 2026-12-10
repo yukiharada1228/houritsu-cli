@@ -161,7 +161,7 @@ func (p Presenter) Doctor(w io.Writer, r usecase.DoctorReport) error {
 	if p.JSON {
 		data := map[string]any{
 			"git":              map[string]any{"available": r.GitAvailable, "version": r.GitVersion},
-			"repo":             map[string]any{"path": r.RepoPath, "found": r.RepoFound, "partial_clone": r.PartialClone, "shallow": r.Shallow, "last_fetched": fmtTime(r.LastFetched)},
+			"repo":             map[string]any{"path": r.RepoPath, "found": r.RepoFound, "partial_clone": r.PartialClone, "shallow": r.Shallow, "last_fetched": fmtTime(r.LastFetched), "missing_files": r.MissingFiles},
 			"main_enforced":    r.MainEnforced.String(),
 			"upcoming_present": r.UpcomingPresent,
 			"law_count":        r.LawCount,
@@ -186,6 +186,9 @@ func (p Presenter) Doctor(w io.Writer, r usecase.DoctorReport) error {
 		fmt.Fprintf(&b, "  main 施行日:  %s\n", r.MainEnforced)
 		fmt.Fprintf(&b, "  upcoming:     %s\n", yesNo(r.UpcomingPresent))
 		fmt.Fprintf(&b, "  laws:         %d\n", r.LawCount)
+		if r.MissingFiles > 0 {
+			fmt.Fprintf(&b, "  missing:      %d files\n", r.MissingFiles)
+		}
 	}
 	fmt.Fprintf(&b, "index:          %s\n", r.Index)
 	for _, pr := range r.Problems {

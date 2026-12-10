@@ -243,3 +243,28 @@ func (p Presenter) Article(w io.Writer, r usecase.ArticleResult) error {
 	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+// FullText renders a law's body (houritsu at) with the citation block.
+func (p Presenter) FullText(w io.Writer, r usecase.FullTextResult) error {
+	if p.JSON {
+		data := map[string]any{"text": r.Text, "offset": r.Offset, "total_chars": r.TotalChars}
+		if r.Truncated {
+			data["next_offset"] = r.NextOffset
+		}
+		return writeJSON(w, envelope{OK: true, Command: "at", Law: toLaw(r.Law), Version: toVer(r.Version),
+			Data: data, Truncated: r.Truncated, Notes: withAttribution(r.Notes)})
+	}
+	var b strings.Builder
+	what := "全文"
+	if r.Truncated || r.Offset > 0 {
+		what = fmt.Sprintf("全文（%d〜%d／%d 文字）", r.Offset, r.Offset+len([]rune(r.Text)), r.TotalChars)
+	}
+	citation(&b, r.Law, r.Version, what)
+	b.WriteString(strings.TrimRight(r.Text, "\n") + "\n")
+	if r.Truncated {
+		fmt.Fprintf(&b, "…（省略: 残り %d 文字。続きは --offset %d）\n", r.TotalChars-r.NextOffset, r.NextOffset)
+	}
+	writeNotes(&b, withAttribution(r.Notes))
+	_, err := io.WriteString(w, b.String())
+	return err
+}

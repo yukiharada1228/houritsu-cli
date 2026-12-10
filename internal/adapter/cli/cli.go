@@ -21,6 +21,7 @@ type Presenter interface {
 	Info(w io.Writer, r usecase.InfoResult) error
 	TOC(w io.Writer, r usecase.TOCResult) error
 	Article(w io.Writer, r usecase.ArticleResult) error
+	FullText(w io.Writer, r usecase.FullTextResult) error
 	History(w io.Writer, r usecase.HistoryResult) error
 	Diff(w io.Writer, r usecase.DiffResult, format string) error
 	Amendment(w io.Writer, r usecase.AmendmentResult) error
@@ -43,6 +44,7 @@ type Deps struct {
 	Info      func(o Options) *usecase.GetInfo
 	TOC       func(o Options) *usecase.GetTOC
 	Article   func(o Options) *usecase.GetArticle
+	FullText  func(o Options) *usecase.GetFullText
 	History   func(o Options) *usecase.GetHistory
 	Diff      func(o Options) *usecase.DiffVersions
 	Amendment func(o Options) *usecase.FindAmendment
@@ -117,6 +119,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 	root.AddCommand(referenceCommands(d, &opts, stdout, fail)...)
 	root.AddCommand(timeCommands(d, &opts, stdout, fail)...)
 	root.AddCommand(grepCommand(d, &opts, stdout, fail))
+	root.AddCommand(atCommand(d, &opts, stdout, fail))
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)

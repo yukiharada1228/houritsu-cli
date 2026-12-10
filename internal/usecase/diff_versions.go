@@ -38,7 +38,10 @@ type DiffResult struct {
 	Hunks     []domain.Hunk
 	Changed   bool
 	Truncated bool
-	Notes     []string
+	// HeadingChanged is true when the article's 見出し differs between the
+	// two versions (likely renumbering: the diff may compare two articles).
+	HeadingChanged bool
+	Notes          []string
 }
 
 // DiffVersions compares a law or an article between two points (DESIGN.md 4.6).
@@ -147,8 +150,9 @@ func (d *DiffVersions) Run(ctx context.Context, in DiffInput) (DiffResult, error
 		if in.ToArticle != "" {
 			res.Article += " → " + toRef.String()
 		}
-		oldArt, err1 := domain.ParseStructure(oldText).FindArticle(fromRef, in.Suppl)
-		newArt, err2 := domain.ParseStructure(newText).FindArticle(toRef, in.Suppl)
+		oldS, newS := domain.ParseStructure(oldText), domain.ParseStructure(newText)
+		oldArt, err1 := oldS.FindArticle(fromRef, in.Suppl)
+		newArt, err2 := newS.FindArticle(toRef, in.Suppl)
 		for _, e := range []struct {
 			err  error
 			side DiffSide
@@ -163,6 +167,12 @@ func (d *DiffVersions) Run(ctx context.Context, in DiffInput) (DiffResult, error
 			return res, e.err
 		}
 		oldText, newText = oldArt.Text, newArt.Text
+		if in.ToArticle == "" && oldArt.Suppl == "" {
+			if n := domain.HeadingChangeNote(fromRef, oldArt.Caption, newArt.Caption, oldS, newS); n != "" {
+				res.HeadingChanged = true
+				res.Notes = append(res.Notes, n+"。別の条どうしの比較かもしれない。同じ条を比べるには --article <旧番号> --to-article <新番号> を指定する")
+			}
+		}
 	}
 	ops := domain.DiffLines(oldText, newText)
 	res.Changed = domain.HasChanges(ops)

@@ -94,6 +94,9 @@ func (p Presenter) History(w io.Writer, r usecase.HistoryResult) error {
 			if e.Change != "" {
 				m["article_change"] = e.Change
 			}
+			if e.Note != "" {
+				m["note"] = e.Note
+			}
 			es = append(es, m)
 		}
 		return writeJSON(w, envelope{OK: true, Command: "history", Law: toLaw(r.Law),
@@ -118,6 +121,9 @@ func (p Presenter) History(w io.Writer, r usecase.HistoryResult) error {
 			line += "  [" + r.Article + ": " + label + "]"
 		}
 		b.WriteString(line + "\n")
+		if e.Note != "" {
+			b.WriteString("    note: " + e.Note + "\n")
+		}
 		billLines(&b, e.Amendment, "    ")
 	}
 	writeNotes(&b, withAttribution(r.Notes))
@@ -173,7 +179,7 @@ func (p Presenter) Diff(w io.Writer, r usecase.DiffResult, format string) error 
 			hs = append(hs, map[string]any{"old_start": h.OldStart, "old_lines": h.OldLines, "new_start": h.NewStart, "new_lines": h.NewLines, "ops": ops})
 		}
 		return writeJSON(w, envelope{OK: true, Command: "diff", Law: toLaw(r.Law), Data: map[string]any{
-			"article": r.Article, "from": sideJSON(r.From), "to": sideJSON(r.To), "changed": r.Changed, "hunks": hs,
+			"article": r.Article, "from": sideJSON(r.From), "to": sideJSON(r.To), "changed": r.Changed, "heading_changed": r.HeadingChanged, "hunks": hs,
 		}, Truncated: r.Truncated, Notes: withAttribution(r.Notes)})
 	}
 	var b strings.Builder

@@ -67,3 +67,9 @@ func TestErrorTextHints(t *testing.T) {
 		t.Fatalf("code %d out %s", code, b.String())
 	}
 }
+
+func TestFullTextGolden(t *testing.T) {
+	r := usecase.FullTextResult{Law: privacyMeta, Version: privacyVer, Text: "#### 第一条（目的）\n\nこの法律は、…\n", Offset: 0,
+		TotalChars: 120, NextOffset: 22, Truncated: true, Notes: []string{"全文 120 文字のうち 0〜22 文字目を表示した。続きは --offset 22"}}
+	render(t, "fulltext", func(p Presenter, b *bytes.Buffer) error { return p.FullText(b, r) })
+}

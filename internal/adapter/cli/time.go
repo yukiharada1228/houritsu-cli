@@ -130,3 +130,36 @@ func timeCommands(d Deps, opts *Options, stdout io.Writer, fail func(string, err
 
 	return []*cobra.Command{history, diff, amendment}
 }
+
+// atCommand is `houritsu at` (DESIGN.md 4.8): the full text, truncated by default.
+func atCommand(d Deps, opts *Options, stdout io.Writer, fail func(string, error)) *cobra.Command {
+	var (
+		pf               pointFlags
+		maxChars, offset int
+	)
+	cmd := &cobra.Command{
+		Use:   "at <LAW>",
+		Short: "法令全文（frontmatter を除く）を表示する。既定で 8000 文字に切り詰める（最後の手段。通常は toc と article）",
+		Long: "法令の本文全体を表示する。既定で --max-chars 8000 文字までに切り詰め、続きの位置を --offset で示す。\n" +
+			"全文は長い（数十万文字の法令もある）。まず toc で構造を見て article で必要な条だけ取ること。",
+		Example: "  houritsu at 個人情報保護法\n  houritsu at 個人情報保護法 --offset 8000\n  houritsu at 415AC0000000057 --at 2020-04-01 --max-chars 2000",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			pt, err := pf.point()
+			if err != nil {
+				fail("at", err)
+				return nil
+			}
+			r, err := d.FullText(*opts).Run(cmd.Context(), usecase.FullTextInput{Law: normalize(args[0]), At: pt, MaxChars: maxChars, Offset: offset})
+			if err != nil {
+				fail("at", err)
+				return nil
+			}
+			return d.Presenter(*opts).FullText(stdout, r)
+		},
+	}
+	pf.register(cmd)
+	cmd.Flags().IntVar(&maxChars, "max-chars", usecase.DefaultMaxChars, "maximum characters of text (0 = unlimited)")
+	cmd.Flags().IntVar(&offset, "offset", 0, "characters of the body to skip (continue from a truncated output)")
+	return cmd
+}

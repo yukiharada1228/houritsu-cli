@@ -301,15 +301,29 @@ func TestMatchSuppl(t *testing.T) {
 
 func TestCanonicalLawNum(t *testing.T) {
 	tests := map[string]string{
-		"平成15年法律第57号":  "平成十五年法律第五十七号",
-		"平成15年政令第507号": "平成十五年政令第五百七号",
-		"令和元年法律第1号":    "令和元年法律第一号",
-		"平成十五年法律第五十七号": "平成十五年法律第五十七号",
-		"個人情報保護法":      "個人情報保護法",
+		"平成15年法律第57号":    "平成十五年法律第五十七号",
+		"平成15年政令第507号":   "平成十五年政令第五百七号",
+		"令和元年法律第1号":      "令和元年法律第一号",
+		"平成十五年法律第五十七号":   "平成十五年法律第五十七号",
+		"個人情報保護法":        "個人情報保護法",
+		"令和6年法律第46号":     "令和六年法律第四十六号",
+		"令和６年法律第４６号":     "令和六年法律第四十六号",
+		"令和1年法律第1号":      "令和元年法律第一号",
+		"令和01年法律第3号":     "令和元年法律第三号",
+		"令和一年法律第一号":      "令和元年法律第一号",
+		"令和6年法律第四十六号":    "令和六年法律第四十六号",
+		" 平成15年法律第57号 ":  "平成十五年法律第五十七号",
+		"昭和22年厚生省令第1号":   "昭和二十二年厚生省令第一号",
+		"平成15年法律第57号の改正": "平成15年法律第57号の改正",
+		"2020年法律第44号":    "2020年法律第44号",
 	}
 	for in, want := range tests {
-		if got := CanonicalLawNum(in); got != want {
+		got := CanonicalLawNum(in)
+		if got != want {
 			t.Errorf("CanonicalLawNum(%q) = %q; want %q", in, got, want)
+		}
+		if IsLawNum(got) != (got != "個人情報保護法" && got != "平成15年法律第57号の改正" && got != "2020年法律第44号") {
+			t.Errorf("IsLawNum(%q) = %v", got, IsLawNum(got))
 		}
 	}
 }
@@ -359,4 +373,25 @@ func FuzzParseStructure(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestHeadingChangeNote(t *testing.T) {
+	older := ParseStructure("#### 第二条（定義）\n\n旧定義\n\n#### 第十六条（利用目的による制限）\n\n旧\n")
+	newer := ParseStructure("#### 第十六条（定義）\n\n新\n\n#### 第十八条（利用目的による制限）\n\n新\n")
+	ref, _ := ParseArticleRef("16")
+	n := HeadingChangeNote(ref, "利用目的による制限", "定義", older, newer)
+	for _, want := range []string{"見出しが変わっている", "条番号の移動の可能性", "新しい版では第十八条", "古い版では第二条"} {
+		if !strings.Contains(n, want) {
+			t.Errorf("note %q lacks %q", n, want)
+		}
+	}
+	if n := HeadingChangeNote(ref, "定義", "定義", older, newer); n != "" {
+		t.Errorf("same caption: %q", n)
+	}
+	if n := HeadingChangeNote(ref, "", "定義", older, newer); n != "" {
+		t.Errorf("missing caption: %q", n)
+	}
+	if n := HeadingChangeNote(ref, "利用目的による制限", "定義", nil, nil); !strings.Contains(n, "移動の可能性") || strings.Contains(n, "候補") {
+		t.Errorf("no structures: %q", n)
+	}
 }

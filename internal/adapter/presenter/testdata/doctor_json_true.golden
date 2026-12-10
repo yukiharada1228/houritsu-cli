@@ -14,6 +14,7 @@
     "repo": {
       "found": true,
       "last_fetched": "2026-12-10T09:00:00Z",
+      "missing_files": 0,
       "partial_clone": true,
       "path": "/data/houritsu/repo",
       "shallow": false

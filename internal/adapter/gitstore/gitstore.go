@@ -21,8 +21,12 @@ const DefaultUpstream = "https://github.com/Kohei-Wada/houritsu"
 // Default timeouts.
 const (
 	DefaultTimeout     = 30 * time.Second
-	DefaultSyncTimeout = 30 * time.Minute
+	DefaultSyncTimeout = 2 * time.Hour
 )
+
+// cloneSuffix names the temporary sibling directory a first clone is made
+// in; it is renamed to Path only after clone and checkout both succeed.
+const cloneSuffix = ".houritsu-clone-tmp"
 
 // Branch and remote-tracking refs used by the store.
 const (
@@ -44,7 +48,7 @@ type Store struct {
 	Upstream    string        // clone source; DefaultUpstream when empty
 	Git         string        // git binary; "git" when empty
 	Timeout     time.Duration // per-command timeout for reads
-	SyncTimeout time.Duration // per-command timeout for clone/fetch
+	SyncTimeout time.Duration // per-command timeout for clone/fetch; DefaultSyncTimeout when zero
 	Env         []string      // extra environment (appended to os.Environ)
 }
 
@@ -87,6 +91,13 @@ func (s *Store) run(ctx context.Context, timeout time.Duration, dir string, args
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(stdout.String()), nil
+}
+
+func (s *Store) syncTimeout() time.Duration {
+	if s.SyncTimeout > 0 {
+		return s.SyncTimeout
+	}
+	return DefaultSyncTimeout
 }
 
 func (s *Store) git(ctx context.Context, args ...string) (string, error) {
@@ -157,6 +168,16 @@ func (s *Store) Status(ctx context.Context) (usecase.RepoStatus, error) {
 	if tree, err := s.git(ctx, "rev-parse", BranchMain+"^{tree}"); err == nil {
 		st.Stamp = tree
 	}
+	// An interrupted checkout leaves tracked files missing from the work
+	// tree. Reads use git objects, but report it so sync can repair it.
+	// Compare with HEAD so that deletions recorded in the index (a checkout
+	// that stopped before writing the index fully) are counted too.
+	if lock, _ := s.indexLock(ctx); lock != "" {
+		st.IndexLocked = true
+	}
+	if del, err := s.git(ctx, "diff", "--name-only", "--no-renames", "--diff-filter=D", "HEAD"); err == nil && del != "" {
+		st.MissingFiles = strings.Count(del, "\n") + 1
+	}
 	return st, nil
 }
 
@@ -202,21 +223,65 @@ func (s *Store) clone(ctx context.Context, opt usecase.SyncOptions) error {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
 		return err
 	}
+	// Clone into a sibling temporary directory and rename it into place
+	// only when clone and checkout both finished, so a timeout or an
+	// interruption never leaves a half-checked-out repository at Path.
+	// A leftover from an earlier interrupted run is discarded first.
+	tmp := filepath.Clean(s.Path) + cloneSuffix
+	if err := os.RemoveAll(tmp); err != nil {
+		return err
+	}
 	args := []string{"clone", "-q", "--branch", BranchMain}
 	if !opt.Full {
 		args = append(args, "--filter=blob:none")
 	}
-	args = append(args, s.upstream(), s.Path)
-	_, err := s.run(ctx, s.SyncTimeout, "", args...)
-	if err != nil {
+	args = append(args, s.upstream(), tmp)
+	if _, err := s.run(ctx, s.syncTimeout(), "", args...); err != nil {
+		_ = os.RemoveAll(tmp)
 		return err
 	}
 	// clone fetches all branches, so origin/upcoming is already present.
+	if err := os.Remove(s.Path); err != nil && !os.IsNotExist(err) {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, s.Path); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
 	return nil
 }
 
+// staleLockAge is how old .git/index.lock must be before sync treats it
+// as left behind by a killed git (an interrupted clone or checkout).
+const staleLockAge = 10 * time.Minute
+
+// indexLock returns the path and age of .git/index.lock, or "" if absent.
+func (s *Store) indexLock(ctx context.Context) (string, time.Duration) {
+	gd, err := s.git(ctx, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", 0
+	}
+	p := filepath.Join(gd, "index.lock")
+	fi, err := os.Stat(p)
+	if err != nil {
+		return "", 0
+	}
+	return p, time.Since(fi.ModTime())
+}
+
 func (s *Store) update(ctx context.Context) error {
-	dirty, err := s.git(ctx, "status", "--porcelain", "--untracked-files=no")
+	if lock, age := s.indexLock(ctx); lock != "" {
+		if age < staleLockAge {
+			return fmt.Errorf("%s exists: another git process may be running in the data repository; retry later, or remove the file if no git process is running", lock)
+		}
+		if err := os.Remove(lock); err != nil {
+			return err
+		}
+	}
+	// Only missing files (an interrupted checkout) are repaired by the
+	// hard reset below; real modifications are never discarded.
+	dirty, err := s.git(ctx, "diff", "--name-only", "--diff-filter=d", "HEAD")
 	if err != nil {
 		return err
 	}
@@ -226,13 +291,14 @@ func (s *Store) update(ctx context.Context) error {
 	fetch := []string{"fetch", "-q", "--force", "origin",
 		"+refs/heads/main:" + RefOrigMain,
 		"+refs/heads/upcoming:" + RefUpcoming}
-	if _, err := s.run(ctx, s.SyncTimeout, s.Path, fetch...); err != nil {
+	if _, err := s.run(ctx, s.syncTimeout(), s.Path, fetch...); err != nil {
 		return err
 	}
-	if _, err := s.git(ctx, "checkout", "-q", "-B", BranchMain, RefOrigMain); err != nil {
+	// checkout and reset may download many blobs in a partial clone.
+	if _, err := s.run(ctx, s.syncTimeout(), s.Path, "checkout", "-q", "-f", "-B", BranchMain, RefOrigMain); err != nil {
 		return err
 	}
-	_, err = s.git(ctx, "reset", "-q", "--hard", RefOrigMain)
+	_, err = s.run(ctx, s.syncTimeout(), s.Path, "reset", "-q", "--hard", RefOrigMain)
 	return err
 }
 

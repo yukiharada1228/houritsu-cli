@@ -47,9 +47,11 @@ func (s *SearchLaws) Run(ctx context.Context, in SearchInput) (SearchResult, err
 	if limit <= 0 {
 		limit = DefaultSearchLimit
 	}
+	q := domain.CanonicalLawNum(in.Query)
+	isNum := domain.IsLawNum(q)
 	laws, err := s.Resolver.Index.Lookup(ctx, LookupQuery{
-		Text: domain.CanonicalLawNum(in.Query), Types: in.Types, Category: in.Category,
-		IncludeRepealed: in.IncludeRepealed, Limit: limit + 1,
+		Text: q, Types: in.Types, Category: in.Category,
+		IncludeRepealed: in.IncludeRepealed, ExactOnly: isNum, Limit: limit + 1,
 	})
 	if err != nil {
 		return res, err
@@ -59,6 +61,14 @@ func (s *SearchLaws) Run(ctx context.Context, in SearchInput) (SearchResult, err
 		res.Notes = append(res.Notes, "結果が多いため先頭のみ表示している。--limit を増やすか --type で絞り込む")
 	}
 	res.Laws = laws
+	if len(laws) == 0 && isNum {
+		if n := s.Resolver.lawNumNote(ctx, q); n != "" {
+			res.Notes = append(res.Notes, n)
+			return res, nil
+		}
+		res.Notes = append(res.Notes, "この法令番号（"+q+"）の法令はない。廃止法令は --include-repealed で探す")
+		return res, nil
+	}
 	if len(laws) == 0 {
 		res.Notes = append(res.Notes, "該当なし。略称・題名の一部・読み仮名でも検索できる（--include-repealed で廃止法令も対象）")
 	}
