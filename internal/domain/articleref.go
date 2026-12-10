@@ -215,3 +215,29 @@ func parseNum(s string) (int, error) {
 	}
 	return n, nil
 }
+
+// ParseArticleRange parses an <ARTICLE> argument that may be a range
+// "16..20" (DESIGN.md 4.4; "16-2" is 第十六条の二, not a range). For a single
+// article, to equals from and isRange is false. Ranges are 本則 only and
+// cannot narrow to paragraphs.
+func ParseArticleRange(s string) (from, to ArticleRef, isRange bool, err error) {
+	a, b, ok := strings.Cut(s, "..")
+	if !ok {
+		from, err = ParseArticleRef(s)
+		return from, from, false, err
+	}
+	isRange = true
+	if from, err = ParseArticleRef(a); err != nil {
+		return
+	}
+	if to, err = ParseArticleRef(b); err != nil {
+		return
+	}
+	if from.Scope != ScopeMain || to.Scope != ScopeMain || from.Paragraph+from.Item+to.Paragraph+to.Item > 0 {
+		return from, to, true, fmt.Errorf("%w: ranges are limited to 本則 articles without 項/号: %q", ErrInvalidArticleRef, s)
+	}
+	if CompareRefs(from, to) > 0 {
+		return from, to, true, fmt.Errorf("%w: range start is after end: %q", ErrInvalidArticleRef, s)
+	}
+	return from, to, true, nil
+}
