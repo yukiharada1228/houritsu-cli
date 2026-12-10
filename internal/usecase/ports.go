@@ -1,0 +1,107 @@
+// Package usecase holds the application logic. It depends only on domain;
+// all I/O goes through the interfaces declared in this file.
+package usecase
+
+import (
+	"context"
+	"time"
+
+	"github.com/yukiharada1228/houritsu-cli/internal/domain"
+)
+
+// LawRepository reads law documents from the data repository.
+type LawRepository interface {
+	// Load returns the document in force at the point. When the law file did
+	// not exist at that point it returns *domain.NotInForceAtError.
+	Load(ctx context.Context, id domain.LawID, at domain.PointInTime) (domain.LawDocument, domain.Version, error)
+	// LoadMany reads several versions at once (used by history).
+	LoadMany(ctx context.Context, id domain.LawID, versions []domain.VersionRef) ([]domain.LawDocument, error)
+}
+
+// HistoryQuery narrows an amendment history.
+type HistoryQuery struct {
+	Since           string // YYYY-MM-DD, inclusive; empty = no bound
+	Until           string // YYYY-MM-DD, inclusive; empty = no bound
+	IncludeUpcoming bool
+	Limit           int // 0 = no limit
+}
+
+// HistoryReader reads amendment history from commit metadata.
+type HistoryReader interface {
+	Amendments(ctx context.Context, id domain.LawID, q HistoryQuery) ([]domain.Amendment, error)
+	ByAmendmentLaw(ctx context.Context, amendmentID domain.LawID, includeUpcoming bool) ([]domain.Amendment, error)
+}
+
+// GrepQuery is a full-text search request.
+type GrepQuery struct {
+	Pattern string
+	Regex   bool
+	LawIDs  []domain.LawID   // empty = all laws
+	Types   []domain.LawType // empty = all types
+	At      domain.PointInTime
+	Limit   int
+}
+
+// GrepHit is one matching line. The usecase groups hits per article.
+type GrepHit struct {
+	LawID domain.LawID
+	Path  string
+	Line  int
+	Text  string
+}
+
+// TextSearcher runs full-text search. It is separate from HistoryReader
+// because searching text and reading history are different concerns.
+type TextSearcher interface {
+	Grep(ctx context.Context, q GrepQuery) ([]GrepHit, error)
+}
+
+// LookupQuery is a law name lookup. Text is already NFKC-normalized.
+type LookupQuery struct {
+	Text            string
+	Types           []domain.LawType
+	Category        string
+	IncludeRepealed bool
+	Limit           int
+}
+
+// LawIndex finds laws by name. Results are ranked:
+// exact > prefix > substring > trigram.
+type LawIndex interface {
+	Lookup(ctx context.Context, q LookupQuery) ([]domain.LawMeta, error)
+	Rebuild(ctx context.Context, src []domain.LawMeta, stamp string) error
+	// Stamp returns the data stamp the index was built from ("" if never built).
+	Stamp(ctx context.Context) (string, error)
+}
+
+// RepoStatus describes the local data repository. It never carries a
+// commit id; Stamp is an opaque freshness token for the index.
+type RepoStatus struct {
+	Path            string
+	Found           bool
+	GitAvailable    bool
+	GitVersion      string
+	PartialClone    bool
+	Shallow         bool
+	LastFetched     time.Time // zero when unknown
+	MainEnforced    domain.Enforced
+	UpcomingPresent bool
+	LawCount        int
+	Stamp           string
+}
+
+// SyncOptions controls RepoSyncer.Sync.
+type SyncOptions struct {
+	Full bool // normal clone instead of --filter=blob:none
+}
+
+// RepoSyncer locates, clones and updates the data repository.
+type RepoSyncer interface {
+	Status(ctx context.Context) (RepoStatus, error)
+	Sync(ctx context.Context, opt SyncOptions) (RepoStatus, error)
+}
+
+// Clock abstracts the current time for testability.
+type Clock interface {
+	Now() time.Time
+}
