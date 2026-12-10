@@ -169,10 +169,20 @@ func (f *FakeLawRepository) LoadMany(_ context.Context, id domain.LawID, refs []
 type FakeHistoryReader struct {
 	ByLaw       map[domain.LawID][]domain.Amendment
 	ByAmendment map[domain.LawID][]domain.Amendment
+	LawNums     map[string]domain.LawID // amending law number -> ID
+	Err         error
+}
+
+// AmendmentLawID implements usecase.HistoryReader.
+func (f *FakeHistoryReader) AmendmentLawID(_ context.Context, lawNum string, _ bool) (domain.LawID, error) {
+	return f.LawNums[lawNum], f.Err
 }
 
 // Amendments implements usecase.HistoryReader.
 func (f *FakeHistoryReader) Amendments(_ context.Context, id domain.LawID, q usecase.HistoryQuery) ([]domain.Amendment, error) {
+	if f.Err != nil {
+		return nil, f.Err
+	}
 	var out []domain.Amendment
 	for _, a := range f.ByLaw[id] {
 		if a.Upcoming && !q.IncludeUpcoming {

@@ -55,6 +55,27 @@ func TestE2E(t *testing.T) {
 		{[]string{"info", "個人情報保護法"}, 0, []string{"施行版: ", "未施行の改正: あり", "415CO0000000507"}, nil},
 		{[]string{"info", "存在しない法律名"}, 3, []string{"LAW_NOT_FOUND"}, nil},
 		{[]string{"doctor"}, 0, []string{"index:          fresh"}, nil},
+		// M3: time axis.
+		{[]string{"article", "個人情報保護法", "16", "--at", "2018-01-01"}, 0, []string{"施行版: 2017-05-30", "時点: at:2018-01-01", "生存する個人に関する情報をいう。"}, []string{"個人識別符号"}},
+		{[]string{"article", "個人情報保護法", "16の2", "--at", "2018-01-01"}, 3, []string{"ARTICLE_NOT_FOUND"}, nil},
+		{[]string{"article", "個人情報保護法", "16", "--upcoming"}, 0, []string{"政令で定める符号", "施行版: 2027-04-01", "時点: upcoming"}, nil},
+		{[]string{"article", "個人情報保護法", "16", "--at", "2000-01-01"}, 3, []string{"NOT_IN_FORCE_AT"}, nil},
+		{[]string{"article", "日本国憲法", "1", "--at", "1950-01-01"}, 0, []string{"施行版: 1947-05-03", "天皇は"}, nil},
+		{[]string{"article", "日本国憲法", "1", "--at", "1940-01-01"}, 3, []string{"NOT_IN_FORCE_AT"}, nil},
+		{[]string{"toc", "個人情報保護法", "--at", "2018-01-01"}, 0, []string{"第十六条（定義）"}, []string{"第十六条の二"}},
+		{[]string{"history", "個人情報保護法"}, 0, []string{"2020-12-12  令和二年法律第四十四号", "2017-05-30  平成二十七年法律第六十五号", "収録範囲"}, []string{"2027-04-01"}},
+		{[]string{"history", "個人情報保護法", "--upcoming", "--limit", "1"}, 0, []string{"2027-04-01  令和六年法律第五号", "[未施行]", "bill: 閣法", "skipped_revision"}, []string{"2020-12-12"}},
+		{[]string{"history", "個人情報保護法", "--article", "17"}, 0, []string{"[第十七条: 収録開始]"}, []string{"2020-12-12"}},
+		{[]string{"history", "個人情報保護法", "--article", "16", "--upcoming", "--json"}, 0, []string{`"article_change": "changed"`, `"enforced": "2027-04-01"`, `"article_change": "first"`}, nil},
+		{[]string{"history", "411AC0000000087", "--json"}, 0, []string{`"removed": true`}, nil},
+		{[]string{"diff", "個人情報保護法", "--article", "16", "--from", "2018-01-01"}, 0, []string{"旧: at:2018-01-01", "新: main", "情報{+であって、次の各号のいずれかに該当するもの+}をいう。"}, nil},
+		{[]string{"diff", "個人情報保護法", "--article", "16", "--from", "令和2年法律第44号"}, 0, []string{"令和二年法律第四十四号 の直前", "令和二年法律第四十四号 の直後"}, nil},
+		{[]string{"diff", "個人情報保護法", "--article", "16", "--from", "main", "--to", "upcoming"}, 0, []string{"{+政令で定める+}符号をいう。"}, nil},
+		{[]string{"diff", "個人情報保護法", "--article", "16の2", "--from", "2018-01-01"}, 3, []string{"ARTICLE_NOT_FOUND"}, nil},
+		{[]string{"amendment", "令和2年法律第44号"}, 0, []string{"施行 2020-12-12", "415AC0000000057  個人情報の保護に関する法律"}, nil},
+		{[]string{"amendment", "427AC0000000065"}, 0, []string{"415CO0000000507", "411AC0000000087"}, nil},
+		{[]string{"amendment", "令和6年法律第5号"}, 3, []string{"LAW_NOT_FOUND", "--upcoming"}, nil},
+		{[]string{"amendment", "令和6年法律第5号", "--upcoming"}, 0, []string{"[未施行]"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {

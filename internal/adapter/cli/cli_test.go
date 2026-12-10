@@ -44,12 +44,26 @@ func (f fakePresenter) Article(w io.Writer, r usecase.ArticleResult) error {
 	}
 	return nil
 }
+func (f fakePresenter) History(w io.Writer, r usecase.HistoryResult) error {
+	for _, e := range r.Entries {
+		_, _ = io.WriteString(w, "history "+e.Enforced.String()+" "+string(e.Change)+"\n")
+	}
+	return nil
+}
+func (f fakePresenter) Diff(w io.Writer, r usecase.DiffResult, format string) error {
+	_, err := io.WriteString(w, "diff "+r.From.Label+" -> "+r.To.Label+" "+format+"\n")
+	return err
+}
+func (f fakePresenter) Amendment(w io.Writer, r usecase.AmendmentResult) error {
+	_, err := io.WriteString(w, "amendment "+string(r.LawID)+"\n")
+	return err
+}
 func (f fakePresenter) Error(w io.Writer, _ string, err error) int {
 	_, _ = io.WriteString(w, "error "+string(domain.CodeOf(err))+"\n")
 	switch domain.CodeOf(err) {
 	case domain.CodeInvalidArgument:
 		return 2
-	case domain.CodeLawNotFound, domain.CodeArticleNotFound:
+	case domain.CodeLawNotFound, domain.CodeArticleNotFound, domain.CodeNotInForceAt:
 		return 3
 	case domain.CodeAmbiguousLaw, domain.CodeAmbiguousArticle:
 		return 4
@@ -68,6 +82,7 @@ func deps(st usecase.RepoStatus, seen *Options) Deps {
 	f := &testutil.FakeRepoSyncer{StatusValue: st, SyncValue: st}
 	res := refResolver()
 	repo := refRepo()
+	hist := refHistory()
 	return Deps{
 		Search:  func(o Options) *usecase.SearchLaws { *seen = o; return &usecase.SearchLaws{Resolver: res} },
 		Info:    func(o Options) *usecase.GetInfo { *seen = o; return &usecase.GetInfo{Resolver: res, Laws: repo} },
@@ -77,6 +92,18 @@ func deps(st usecase.RepoStatus, seen *Options) Deps {
 		Sync: func(o Options) *usecase.SyncRepo {
 			*seen = o
 			return &usecase.SyncRepo{Repo: f, Clock: &testutil.FakeClock{}}
+		},
+		History: func(o Options) *usecase.GetHistory {
+			*seen = o
+			return &usecase.GetHistory{Resolver: res, Laws: repo, History: hist}
+		},
+		Diff: func(o Options) *usecase.DiffVersions {
+			*seen = o
+			return &usecase.DiffVersions{Resolver: res, Laws: repo, History: hist}
+		},
+		Amendment: func(o Options) *usecase.FindAmendment {
+			*seen = o
+			return &usecase.FindAmendment{Resolver: res, History: hist}
 		},
 		Presenter: func(o Options) Presenter { return fakePresenter{json: o.JSON} },
 	}
@@ -118,7 +145,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestHelpHasExamples(t *testing.T) {
-	for _, c := range []string{"doctor", "sync", "search", "info", "toc", "article"} {
+	for _, c := range []string{"doctor", "sync", "search", "info", "toc", "article", "history", "diff", "amendment"} {
 		var out bytes.Buffer
 		var seen Options
 		if code := Run(context.Background(), []string{c, "--help"}, &out, &out, deps(usecase.RepoStatus{}, &seen)); code != 0 {
@@ -155,8 +182,21 @@ func refResolver() *usecase.LawResolver {
 func refRepo() *testutil.FakeLawRepository {
 	body := "# 個人情報の保護に関する法律\n\n## 第一章　総則\n\n### 第十六条（定義）\n\n定義。\n\n### 第十七条\n\n十七。\n"
 	return &testutil.FakeLawRepository{
-		Docs:     map[domain.LawID]map[string]domain.LawDocument{refPrivacy.ID: {"main": {Meta: refPrivacy, Body: body}}},
-		Versions: map[domain.LawID]map[string]domain.Version{refPrivacy.ID: {"main": {}}},
+		Docs:     map[domain.LawID]map[string]domain.LawDocument{refPrivacy.ID: {"main": {Meta: refPrivacy, Body: body}, "upcoming": {Meta: refPrivacy, Body: body}}},
+		Versions: map[domain.LawID]map[string]domain.Version{refPrivacy.ID: {"main": {}, "upcoming": {Upcoming: true}}},
+		ByRef:    map[string]domain.LawDocument{"c1": {Meta: refPrivacy, Body: strings.Replace(body, "定義。", "旧定義。", 1)}, "c2": {Meta: refPrivacy, Body: body}},
+	}
+}
+
+func refHistory() *testutil.FakeHistoryReader {
+	a := func(ref, date, num, id string) domain.Amendment {
+		return domain.Amendment{Ref: domain.NewVersionRef(ref), Enforced: domain.ParseEnforced(date),
+			Law: domain.AmendmentRef{LawID: domain.LawID(id), LawNum: num}, ChangedLawIDs: []domain.LawID{refPrivacy.ID}}
+	}
+	return &testutil.FakeHistoryReader{
+		ByLaw:       map[domain.LawID][]domain.Amendment{refPrivacy.ID: {a("c2", "2020-12-12", "令和二年法律第四十四号", "502AC0000000044"), a("c1", "2017-05-30", "平成二十七年法律第六十五号", "427AC0000000065")}},
+		ByAmendment: map[domain.LawID][]domain.Amendment{"502AC0000000044": {a("c2", "2020-12-12", "令和二年法律第四十四号", "502AC0000000044")}},
+		LawNums:     map[string]domain.LawID{"令和二年法律第四十四号": "502AC0000000044"},
 	}
 }
 
@@ -180,6 +220,18 @@ func TestReferenceCommands(t *testing.T) {
 		{"article ambiguous law", []string{"article", "個人情報", "16"}, 4, []string{"AMBIGUOUS_LAW"}, []string{"article 第"}},
 		{"article missing", []string{"article", "個人情報保護法", "99"}, 3, []string{"ARTICLE_NOT_FOUND"}, nil},
 		{"law not found", []string{"info", "存在しない法律"}, 3, []string{"LAW_NOT_FOUND"}, nil},
+		{"article --upcoming", []string{"article", "個人情報保護法", "16", "--upcoming"}, 0, []string{"article 第十六条（定義）"}, nil},
+		{"article --at not in force", []string{"article", "個人情報保護法", "16", "--at", "2000-01-01"}, 3, []string{"NOT_IN_FORCE_AT"}, nil},
+		{"article --at bad date", []string{"article", "個人情報保護法", "16", "--at", "2000/01/01"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"article --at and --upcoming", []string{"article", "個人情報保護法", "16", "--at", "2020-01-01", "--upcoming"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"toc --upcoming", []string{"toc", "個人情報保護法", "--upcoming"}, 0, []string{"toc 第一章　総則"}, nil},
+		{"history", []string{"history", "個人情報保護法"}, 0, []string{"history 2020-12-12", "history 2017-05-30"}, nil},
+		{"history article", []string{"history", "個人情報保護法", "--article", "16", "--limit", "1"}, 0, []string{"history 2020-12-12 changed"}, []string{"2017"}},
+		{"history bad since", []string{"history", "個人情報保護法", "--since", "x"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"diff amendment", []string{"diff", "個人情報保護法", "--article", "16", "--from", "令和2年法律第44号"}, 0, []string{"diff 令和二年法律第四十四号 の直前 -> 令和二年法律第四十四号 の直後 unified"}, nil},
+		{"diff bad format", []string{"diff", "個人情報保護法", "--from", "2020-01-01", "--format", "x"}, 2, []string{"INVALID_ARGUMENT"}, nil},
+		{"amendment", []string{"amendment", "令和２年法律第４４号"}, 0, []string{"amendment 502AC0000000044"}, nil},
+		{"amendment unknown", []string{"amendment", "令和9年法律第1号"}, 3, []string{"LAW_NOT_FOUND"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

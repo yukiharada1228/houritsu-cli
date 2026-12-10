@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "command": "history",
+  "law": {
+    "law_id": "415AC0000000057",
+    "title": "個人情報の保護に関する法律",
+    "law_num": "平成十五年法律第五十七号",
+    "law_type": "Act",
+    "abbrev": [
+      "個人情報保護法"
+    ],
+    "source": "https://laws.e-gov.go.jp/law/415AC0000000057"
+  },
+  "data": {
+    "article": "第十六条",
+    "entries": [
+      {
+        "amendment_law_id": "506AC0000000005",
+        "amendment_law_num": "令和六年法律第五号",
+        "amendment_title": "個人情報の保護に関する法律の一部を改正する法律",
+        "article_change": "changed",
+        "bill": "閣法 第213回国会 第10号",
+        "bill_submitter": "内閣",
+        "bill_url": "https://example.invalid/bill",
+        "enforced": "2027-04-01",
+        "lines_changed": 4,
+        "promulgated": "2024-06-07",
+        "skipped_revision": [
+          "415AC0000000057_20260401_506AC0000000004"
+        ],
+        "upcoming": true
+      }
+    ]
+  },
+  "truncated": false,
+  "notes": [
+    "履歴は e-Gov の収録範囲（主に 2015 年頃以降）に限られる。最古の項目は制定ではなく収録開始を意味しうる",
+    "出典：e-Gov法令検索（PDL1.0）、houritsu（Kohei-Wada）を加工"
+  ]
+}
