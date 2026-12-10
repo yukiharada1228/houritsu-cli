@@ -46,7 +46,8 @@ func index(o cli.Options) *sqliteindex.Index {
 }
 
 func resolver(o cli.Options) *usecase.LawResolver {
-	return &usecase.LawResolver{Index: index(o), Catalog: laws(o)}
+	l := laws(o)
+	return &usecase.LawResolver{Index: index(o), Catalog: l, Amendments: l}
 }
 
 func main() {

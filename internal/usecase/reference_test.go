@@ -182,6 +182,53 @@ func TestSearchLaws(t *testing.T) {
 	}
 }
 
+func TestLawNumberQueries(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv()
+	e.res.Amendments = &testutil.FakeHistoryReader{LawNums: map[string]domain.LawID{"令和六年法律第四十六号": "506AC0000000046"}}
+	s := &usecase.SearchLaws{Resolver: e.res}
+	tests := []struct {
+		q       string
+		want    domain.LawID
+		noteHas string
+	}{
+		{"平成15年法律第57号", privacy.ID, ""},
+		{"平成１５年法律第５７号", privacy.ID, ""},
+		{"令和6年法律第46号", "", "houritsu amendment 令和六年法律第四十六号"},
+		// A different number must not fuzzy-match 平成十五年法律第五十七号.
+		{"平成15年法律第5号", "", "法令はない"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.q, func(t *testing.T) {
+			r, err := s.Run(ctx, usecase.SearchInput{Query: tt.q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := strings.Join(r.Notes, "\n")
+			if tt.want != "" {
+				if len(r.Laws) != 1 || r.Laws[0].ID != tt.want {
+					t.Fatalf("search = %+v", r)
+				}
+			} else if len(r.Laws) != 0 || !strings.Contains(notes, tt.noteHas) {
+				t.Fatalf("search = %+v", r)
+			}
+			m, rn, err := e.res.Resolve(ctx, tt.q)
+			if tt.want != "" {
+				if err != nil || m.ID != tt.want {
+					t.Fatalf("Resolve = %s, %v", m.ID, err)
+				}
+				return
+			}
+			if !errors.Is(err, domain.ErrLawNotFound) {
+				t.Fatalf("Resolve err = %v", err)
+			}
+			if tt.q == "令和6年法律第46号" && !strings.Contains(strings.Join(rn, ""), "改正法令") {
+				t.Fatalf("resolve notes = %v", rn)
+			}
+		})
+	}
+}
+
 func TestGetArticle(t *testing.T) {
 	tests := []struct {
 		name     string

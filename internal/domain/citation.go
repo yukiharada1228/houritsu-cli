@@ -13,7 +13,10 @@ var (
 	reDigitRun  = regexp.MustCompile(`[0-9]+`)
 	reEraYear   = regexp.MustCompile(`(明治|大正|昭和|平成|令和)([0-9]+|元)年`)
 	reMonthDay  = regexp.MustCompile(`[0-9]+月[0-9]+日`)
-	reLawNumArb = regexp.MustCompile(`^(明治|大正|昭和|平成|令和)([0-9]+|元)年.*第[0-9]+号$`)
+	reLawNumArb = regexp.MustCompile(`^(明治|大正|昭和|平成|令和)([0-9]+|元|[〇一二三四五六七八九十]+)年\p{Han}+第([0-9]+|[〇一二三四五六七八九十百千]+)号$`)
+	// reLawNumKanji matches the canonical spelling ("令和元年法律第一号",
+	// "平成十五年政令第五百七号", "昭和二十二年厚生省令第一号").
+	reLawNumKanji = regexp.MustCompile(`^(明治|大正|昭和|平成|令和)([〇一二三四五六七八九十]+|元)年\p{Han}+第[〇一二三四五六七八九十百千]+号$`)
 )
 
 // canonDate rewrites numerals and era years so that 和暦/西暦 and
@@ -68,21 +71,50 @@ func MatchSuppl(heading, query string) bool {
 }
 
 // CanonicalLawNum converts a law number written with Arabic numerals
-// ("平成15年法律第57号") to the upstream kanji spelling
-// ("平成十五年法律第五十七号"). Other strings are returned unchanged.
+// ("平成15年法律第57号", "令和6年法律第46号", full-width digits, "令和1年")
+// to the upstream kanji spelling ("平成十五年法律第五十七号",
+// "令和六年法律第四十六号", "令和元年…"). Other strings are returned
+// unchanged (after full-width digits are folded).
 func CanonicalLawNum(s string) string {
-	if !reLawNumArb.MatchString(s) {
+	s = foldDigits(strings.TrimSpace(s))
+	m := reLawNumArb.FindStringSubmatchIndex(s)
+	if m == nil {
 		return s
 	}
-	return reDigitRun.ReplaceAllStringFunc(s, func(d string) string {
-		n, err := strconv.Atoi(d)
-		if err != nil {
-			return d
+	yearStart, yearEnd := m[4], m[5]
+	var b strings.Builder
+	b.WriteString(s[:yearStart])
+	if y := s[yearStart:yearEnd]; y == "元" || y == "一" || strings.TrimLeft(y, "0") == "1" {
+		b.WriteString("元")
+	} else {
+		b.WriteString(kanjiRun(y))
+	}
+	b.WriteString(reDigitRun.ReplaceAllStringFunc(s[yearEnd:], kanjiRun))
+	return b.String()
+}
+
+// IsLawNum reports whether s (after CanonicalLawNum) is shaped like a
+// law number such as "令和六年法律第四十六号".
+func IsLawNum(s string) bool { return reLawNumKanji.MatchString(s) }
+
+func kanjiRun(d string) string {
+	n, err := strconv.Atoi(d)
+	if err != nil {
+		return d
+	}
+	k, err := IntToKanji(n)
+	if err != nil {
+		return d
+	}
+	return k
+}
+
+// foldDigits maps full-width digits to ASCII.
+func foldDigits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '０' && r <= '９' {
+			return '0' + (r - '０')
 		}
-		k, err := IntToKanji(n)
-		if err != nil {
-			return d
-		}
-		return k
-	})
+		return r
+	}, s)
 }
