@@ -78,7 +78,7 @@ func LineOfOccurrence(body, text string, nth int) int {
 // MaxSnippetRunes bounds one snippet of SentenceWindow.
 const MaxSnippetRunes = 200
 
-// SentenceWindow returns the sentence (delimited by 。) of line that
+// SentenceWindow returns the sentence (delimited by a 。 outside brackets) of line that
 // contains the byte range [start, end) together with one sentence before
 // and after it (DESIGN.md 4.7: 一致行の前後 1 文). A start outside the
 // line selects its beginning. The result is at most MaxSnippetRunes runes;
@@ -90,13 +90,23 @@ func SentenceWindow(line string, start, end int) string {
 	if end < start || end > len(line) {
 		end = start
 	}
-	// Sentence boundaries: byte offsets just after each 。.
+	// Sentence boundaries: byte offsets just after each 。 that is not
+	// inside brackets (「…という。」 or （…に限る。以下…。） do not end
+	// the sentence).
 	bounds := []int{0}
+	depth := 0
 	for i := 0; i < len(line); {
 		r, n := utf8.DecodeRuneInString(line[i:])
 		i += n
-		if r == '。' && i < len(line) {
-			bounds = append(bounds, i)
+		switch r {
+		case '（', '「', '『', '(':
+			depth++
+		case '）', '」', '』', ')':
+			depth = max(depth-1, 0)
+		case '。':
+			if depth == 0 && i < len(line) {
+				bounds = append(bounds, i)
+			}
 		}
 	}
 	bounds = append(bounds, len(line))

@@ -61,6 +61,7 @@ func TestSentenceWindow(t *testing.T) {
 		{"spans sentences", line, at, strings.Index(line, "三") + 3, "一文目。二文目に語がある。三文目。四文目。"},
 		{"no period", "　語のみ", 3, 6, "語のみ"},
 		{"empty", "", 0, 0, ""},
+		{"period in brackets", "前文。号（限る。以下「語」という。）又は後半。次文。末文。", len("前文。号（限る。以下「"), len("前文。号（限る。以下「語"), "前文。号（限る。以下「語」という。）又は後半。次文。"},
 	}
 	for _, tt := range tests {
 		if got := SentenceWindow(tt.line, tt.start, tt.end); got != tt.want {
