@@ -62,16 +62,27 @@ type LookupQuery struct {
 	Types           []domain.LawType
 	Category        string
 	IncludeRepealed bool
+	ExactOnly       bool // only exact matches of law_id or an alias
 	Limit           int
 }
 
 // LawIndex finds laws by name. Results are ranked:
-// exact > prefix > substring > trigram.
+// exact > prefix > substring > trigram; ties are broken by law type
+// (憲法 > 法律 > 政令 > 府省令 > 規則). A Text equal to a law_id is an exact match.
 type LawIndex interface {
 	Lookup(ctx context.Context, q LookupQuery) ([]domain.LawMeta, error)
 	Rebuild(ctx context.Context, src []domain.LawMeta, stamp string) error
 	// Stamp returns the data stamp the index was built from ("" if never built).
 	Stamp(ctx context.Context) (string, error)
+}
+
+// LawCatalog lists the laws on main so that the index can be rebuilt.
+type LawCatalog interface {
+	// Stamp is an opaque freshness token of main (never shown to users).
+	// It returns *domain.RepoNotFoundError when the repository is missing.
+	Stamp(ctx context.Context) (string, error)
+	// ListMeta reads the frontmatter of every law file on main.
+	ListMeta(ctx context.Context) ([]domain.LawMeta, error)
 }
 
 // RepoStatus describes the local data repository. It never carries a

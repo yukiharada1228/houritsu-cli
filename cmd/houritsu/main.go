@@ -9,7 +9,9 @@ import (
 
 	"github.com/yukiharada1228/houritsu-cli/internal/adapter/cli"
 	"github.com/yukiharada1228/houritsu-cli/internal/adapter/gitstore"
+	"github.com/yukiharada1228/houritsu-cli/internal/adapter/mdparser"
 	"github.com/yukiharada1228/houritsu-cli/internal/adapter/presenter"
+	"github.com/yukiharada1228/houritsu-cli/internal/adapter/sqliteindex"
 	"github.com/yukiharada1228/houritsu-cli/internal/usecase"
 )
 
@@ -23,12 +25,32 @@ func store(o cli.Options) *gitstore.Store {
 	return gitstore.New(path)
 }
 
+func laws(o cli.Options) *gitstore.Laws {
+	return &gitstore.Laws{Store: store(o), ParseDoc: mdparser.Parse, ParseMeta: mdparser.ParseFrontmatterOnly}
+}
+
+func index(o cli.Options) *sqliteindex.Index {
+	return sqliteindex.New(sqliteindex.Locate(store(o).Path, os.Getenv))
+}
+
+func resolver(o cli.Options) *usecase.LawResolver {
+	return &usecase.LawResolver{Index: index(o), Catalog: laws(o)}
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	deps := cli.Deps{
-		Doctor:    func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o)} },
-		Sync:      func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
-		Presenter: func(o cli.Options) cli.Presenter { return presenter.Presenter{JSON: o.JSON} },
+		Doctor: func(o cli.Options) *usecase.Doctor { return &usecase.Doctor{Repo: store(o), Index: index(o)} },
+		Sync:   func(o cli.Options) *usecase.SyncRepo { return &usecase.SyncRepo{Repo: store(o), Clock: systemClock{}} },
+		Search: func(o cli.Options) *usecase.SearchLaws { return &usecase.SearchLaws{Resolver: resolver(o)} },
+		Info:   func(o cli.Options) *usecase.GetInfo { return &usecase.GetInfo{Resolver: resolver(o), Laws: laws(o)} },
+		TOC:    func(o cli.Options) *usecase.GetTOC { return &usecase.GetTOC{Resolver: resolver(o), Laws: laws(o)} },
+		Article: func(o cli.Options) *usecase.GetArticle {
+			return &usecase.GetArticle{Resolver: resolver(o), Laws: laws(o)}
+		},
+		Presenter: func(o cli.Options) cli.Presenter {
+			return presenter.Presenter{JSON: o.JSON}
+		},
 	}
 	code := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr, deps)
 	stop()

@@ -17,6 +17,10 @@ import (
 type Presenter interface {
 	Doctor(w io.Writer, r usecase.DoctorReport) error
 	Sync(w io.Writer, r usecase.SyncResult) error
+	Search(w io.Writer, r usecase.SearchResult) error
+	Info(w io.Writer, r usecase.InfoResult) error
+	TOC(w io.Writer, r usecase.TOCResult) error
+	Article(w io.Writer, r usecase.ArticleResult) error
 	Error(w io.Writer, command string, err error) int
 	ExitCode(err error) int
 }
@@ -31,6 +35,10 @@ type Options struct {
 type Deps struct {
 	Doctor    func(o Options) *usecase.Doctor
 	Sync      func(o Options) *usecase.SyncRepo
+	Search    func(o Options) *usecase.SearchLaws
+	Info      func(o Options) *usecase.GetInfo
+	TOC       func(o Options) *usecase.GetTOC
+	Article   func(o Options) *usecase.GetArticle
 	Presenter func(o Options) Presenter
 }
 
@@ -45,7 +53,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 	root := &cobra.Command{
 		Use:           "houritsu",
 		Short:         "日本の法令を条単位で参照する CLI（houritsu データリポジトリを使用）",
-		Example:       "  houritsu doctor\n  houritsu sync",
+		Example:       "  houritsu search 個人情報保護法\n  houritsu article 個人情報保護法 16\n  houritsu doctor",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -95,6 +103,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, d Deps) i
 	sync.Flags().BoolVar(&full, "full", false, "normal clone instead of partial clone")
 
 	root.AddCommand(doctor, sync)
+	root.AddCommand(referenceCommands(d, &opts, stdout, fail)...)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
