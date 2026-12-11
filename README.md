@@ -53,7 +53,16 @@ houritsu at 個人情報保護法 --max-chars 8000 --offset 0  # 法令全文（
 
 ## Agent Skill のインストール
 
-Claude Code:
+`npx skills add`（[skills](https://github.com/vercel-labs/skills) CLI）で、Claude Code・Codex・Cursor など対応エージェントに入れられる。
+
+```sh
+npx skills add yukiharada1228/houritsu-cli                 # 対話的に対象エージェントを選ぶ
+npx skills add yukiharada1228/houritsu-cli --skill houritsu -g   # ユーザー全体（グローバル）に入れる
+```
+
+スキルは `houritsu` CLI の使い方を教えるだけで、CLI 本体は上の「インストール」で別に入れる。リポジトリが非公開のあいだは、`git clone` できる認証（`gh auth login` など）が必要。
+
+手動で入れる場合の Claude Code:
 
 ```sh
 mkdir -p ~/.claude/skills
